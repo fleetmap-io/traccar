@@ -233,6 +233,33 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
         return value != 0 && value != CAN_ODOMETER_NOT_AVAILABLE;
     }
 
+    // true when the position's odometer comes from CAN (IO87), i.e. it differs from the GPS odometer (IO16)
+    private static boolean hasCanOdometer(Position position) {
+        if (position == null || !position.getAttributes().containsKey(Position.KEY_ODOMETER)) {
+            return false;
+        }
+        return !position.getAttributes().containsKey("io16")
+                || position.getLong(Position.KEY_ODOMETER) != position.getLong("io16");
+    }
+
+    // when IO87 is invalid on a CAN vehicle, drop the IO16 fallback so copyAttributes carries the last CAN odometer;
+    // devices without CAN (IO87 always invalid) keep IO16
+    private Boolean dropInvalidCanOdometer(Position position, Boolean canOdometer) {
+        if (position.getAttributes().containsKey("io87Invalid")) {
+            if (canOdometer == null) {
+                canOdometer = Context.getIdentityManager() != null
+                        && hasCanOdometer(Context.getIdentityManager().getLastPosition(position.getDeviceId()));
+            }
+            if (canOdometer) {
+                position.getAttributes().remove(Position.KEY_ODOMETER);
+            }
+            return canOdometer;
+        } else if (position.getAttributes().containsKey(Position.KEY_ODOMETER)) {
+            return hasCanOdometer(position);
+        }
+        return canOdometer;
+    }
+
     private void decodeOtherParameter(Position position, int id, ByteBuf buf, int length) {
         long value;
         double doubleValue;
@@ -260,7 +287,7 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                     position.set(Position.KEY_ODOMETER, value);
                 } else {
                     // CAN asleep: device sends 0 or exactly 1677721500 (0xFFFFFF x 100) "not available";
-                    // don't use it as odometer (IO16's value, if any, is kept), keep raw value for debugging
+                    // don't use it as odometer (see dropInvalidCanOdometer for IO16), keep raw value for debugging
                     position.set("io87Invalid", value);
                 }
                 break;
@@ -747,6 +774,8 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
             return null;
         }
 
+        Boolean canOdometer = null;
+
         for (int i = 0; i < count; i++) {
             Position position = new Position(getProtocolName());
 
@@ -768,6 +797,7 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                 decodeSerial(channel, remoteAddress, position, buf);
             } else {
                 decodeLocation(position, buf, codec);
+                canOdometer = dropInvalidCanOdometer(position, canOdometer);
             }
 
             if (!position.getOutdated() || !position.getAttributes().isEmpty()) {
