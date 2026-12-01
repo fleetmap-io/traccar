@@ -74,6 +74,7 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     statisticsManager.registerGeocoderRequest();
                 }
 
+                final long geocodingStart = System.nanoTime();
                 geocoder.getAddress(position.getLatitude(), position.getLongitude(),
                         new Geocoder.ReverseGeocoderCallback() {
                     @Override
@@ -89,7 +90,8 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
 
                     @Override
                     public void onFailure(Throwable e) {
-                        LOGGER.warn("Geocoding failed {} {}", e, e);
+                        long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
+                        LOGGER.warn("Geocoding failed after {} ms: {}", geocodingTime, e.toString());
                         ctx.fireChannelRead(position);
                         if (position.getAttributes().containsKey("source")
                                 && position.getAttributes().get("source").equals("import")) {
