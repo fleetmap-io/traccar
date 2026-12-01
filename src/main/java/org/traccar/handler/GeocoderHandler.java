@@ -79,8 +79,7 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     @Override
                     public void onSuccess(String address) {
                         if (ctx.pipeline().toMap().isEmpty()) {
-                            // ERROR so it shows with logger.level=severe (WARN is filtered out).
-                            LOGGER.error("empty pipeline on {} {} {}",
+                            LOGGER.warn("empty pipeline on {} {} {}",
                                     position.getProtocol(), position.getDeviceId(), position.getFixTime());
                         }
                         position.setAddress(address);
