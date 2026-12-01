@@ -80,10 +80,11 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     @Override
                     public void onSuccess(String address) {
                         long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
+                        LOGGER.debug("Geocoding completed in {} ms", geocodingTime);
                         if (ctx.pipeline().toMap().isEmpty()) {
                             // ERROR so it shows with logger.level=severe (WARN is filtered out).
-                            LOGGER.error("empty pipeline on {} {} {} ms: {}",
-                                    position.getProtocol(), position.getDeviceId(), position.getFixTime(), geocodingTime);
+                            LOGGER.error("empty pipeline on {} {} {}",
+                                    position.getProtocol(), position.getDeviceId(), position.getFixTime());
                         }
                         position.setAddress(address);
                         ctx.fireChannelRead(position);
