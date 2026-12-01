@@ -74,14 +74,16 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     statisticsManager.registerGeocoderRequest();
                 }
 
+                final long geocodingStart = System.nanoTime();
                 geocoder.getAddress(position.getLatitude(), position.getLongitude(),
                         new Geocoder.ReverseGeocoderCallback() {
                     @Override
                     public void onSuccess(String address) {
+                        long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
                         if (ctx.pipeline().toMap().isEmpty()) {
                             // ERROR so it shows with logger.level=severe (WARN is filtered out).
-                            LOGGER.error("empty pipeline on {} {} {}",
-                                    position.getProtocol(), position.getDeviceId(), position.getFixTime());
+                            LOGGER.error("empty pipeline on {} {} {} ms: {}",
+                                    position.getProtocol(), position.getDeviceId(), position.getFixTime(), geocodingTime, e.toString());
                         }
                         position.setAddress(address);
                         ctx.fireChannelRead(position);
@@ -89,7 +91,8 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
 
                     @Override
                     public void onFailure(Throwable e) {
-                        LOGGER.warn("Geocoding failed {} {}", e, e);
+                        long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
+                        LOGGER.warn("Geocoding failed after {} ms: {}", geocodingTime, e.toString());
                         ctx.fireChannelRead(position);
                         if (position.getAttributes().containsKey("source")
                                 && position.getAttributes().get("source").equals("import")) {
