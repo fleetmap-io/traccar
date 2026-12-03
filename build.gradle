@@ -80,6 +80,11 @@ dependencies {
     implementation "com.sun.xml.bind:jaxb-core:2.3.0.1"
     implementation "com.sun.xml.bind:jaxb-impl:2.3.3"
     implementation "javax.activation:activation:1.1.1"
+    implementation("software.amazon.awssdk:sqs:2.25.0") {
+        exclude group: "software.amazon.awssdk", module: "netty-nio-client"
+        exclude group: "software.amazon.awssdk", module: "apache-client"
+    }
+    implementation "software.amazon.awssdk:url-connection-client:2.25.0"
     testImplementation "junit:junit:4.13"
 }
 

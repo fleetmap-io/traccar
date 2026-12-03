@@ -58,6 +58,7 @@ import org.traccar.model.Notification;
 import org.traccar.model.User;
 import org.traccar.notification.EventForwarder;
 import org.traccar.notification.JsonTypeEventForwarder;
+import org.traccar.notification.SqsEventForwarder;
 import org.traccar.notification.NotificatorManager;
 import org.traccar.reports.model.TripsConfig;
 import org.traccar.sms.SmsManager;
@@ -358,7 +359,11 @@ public final class Context {
         scheduleManager = new ScheduleManager();
 
         if (config.getBoolean("event.forward.enable")) {
-            eventForwarder = new JsonTypeEventForwarder();
+            if ("sqs".equals(config.getString("event.forward.type"))) {
+                eventForwarder = new SqsEventForwarder();
+            } else {
+                eventForwarder = new JsonTypeEventForwarder();
+            }
         }
 
         if(loadEntities){
