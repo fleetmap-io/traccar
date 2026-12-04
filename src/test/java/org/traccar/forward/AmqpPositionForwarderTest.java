@@ -130,12 +130,25 @@ public class AmqpPositionForwarderTest {
     }
 
     @Test
-    public void testDlqRequiresPositionsUrl() throws Exception {
-        try {
-            new TestForwarder(config(false), Collections.emptyMap());
-            fail();
-        } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage().contains("sqsPositionsUrl"));
+    public void testMissingPositionsUrlDoesNotStopTraccar() throws Exception {
+        // Traccar keeps starting; positions with integrations go only to the DLQ
+        TestForwarder forwarder = new TestForwarder(config(false), Collections.emptyMap());
+        forwarder.forward(payload("abc")).get(30, TimeUnit.SECONDS);
+        assertEquals(Collections.singletonList("dlq"), forwarder.sent);
+    }
+
+    @Test
+    public void testBadUrlDoesNotStopTraccar() throws Exception {
+        for (String url : Arrays.asList(null, "", "not a url")) {
+            Config config = new Config();
+            if (url != null) {
+                config.setString(Keys.FORWARD_AMQP_URL, url);
+            }
+            config.setString(Keys.FORWARD_AMQP_SQS_DLQ_URL, "dlq");
+            config.setString(Keys.FORWARD_AMQP_SQS_POSITIONS_URL, "positions");
+            TestForwarder forwarder = new TestForwarder(config, Collections.emptyMap());
+            forwarder.forward(payload("")).get(30, TimeUnit.SECONDS);
+            assertEquals(Collections.singletonList("dlq"), forwarder.sent);
         }
     }
 

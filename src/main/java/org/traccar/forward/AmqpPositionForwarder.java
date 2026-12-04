@@ -65,6 +65,8 @@ public class AmqpPositionForwarder {
 
     private final ObjectMapper objectMapper;
     private final ConnectionFactory factory;
+    // a bad URL must not stop Traccar from starting: positions then go to the SQS fallback
+    private final IOException configError;
     private final String connectionName;
     private final String sqsDlqUrl;
     private final String sqsPositionsUrl;
@@ -86,12 +88,15 @@ public class AmqpPositionForwarder {
     public AmqpPositionForwarder(Config config, ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         factory = new ConnectionFactory();
+        IOException error = null;
         try {
             // separate from forward.url (the eb-node-express URL), so rolling back is only forward.type
             factory.setUri(config.getString(Keys.FORWARD_AMQP_URL));
         } catch (Exception e) {
-            throw new IllegalArgumentException("Invalid forward.amqp.url", e);
+            error = new IOException("forward.amqp.url missing or invalid", e);
+            LOGGER.error("{}: positions will go to the SQS fallback", error.getMessage());
         }
+        configError = error;
         String username = config.getString(Keys.FORWARD_AMQP_USERNAME);
         if (username != null && !username.isEmpty()) {
             factory.setUsername(username);
@@ -106,22 +111,40 @@ public class AmqpPositionForwarder {
         connectionName = config.getString(Keys.FORWARD_AMQP_CONNECTION_NAME, "traccar-positions");
 
         sqsDlqUrl = config.getString(Keys.FORWARD_AMQP_SQS_DLQ_URL);
-        sqsPositionsUrl = config.getString(Keys.FORWARD_AMQP_SQS_POSITIONS_URL);
+        String positionsUrl = config.getString(Keys.FORWARD_AMQP_SQS_POSITIONS_URL);
+        if (positionsUrl == null || positionsUrl.isEmpty()) {
+            positionsUrl = null;
+        }
+        sqsPositionsUrl = positionsUrl;
         if (sqsDlqUrl != null && !sqsDlqUrl.isEmpty()) {
-            if (sqsPositionsUrl == null || sqsPositionsUrl.isEmpty()) {
-                // without it, positions with integrations would fail after reaching the DLQ and be sent there again
-                throw new IllegalArgumentException(
-                        "forward.amqp.sqsPositionsUrl is required with forward.amqp.sqsDlqUrl");
+            if (sqsPositionsUrl == null) {
+                // not a reason to stop Traccar: the DLQ still gets every failed position
+                LOGGER.error("forward.amqp.sqsPositionsUrl not set: failed positions of devices with integrations"
+                        + " will go only to the DLQ");
             }
-            sqs = SqsClient.builder()
-                    .region(Region.of(config.getString(Keys.FORWARD_AMQP_SQS_REGION, "us-east-1")))
+        }
+        sqs = createSqsClient(config);
+        int threads = config.getInteger(Keys.FORWARD_AMQP_SQS_THREADS, 4);
+        fallbackExecutor = Executors.newFixedThreadPool(threads > 0 ? threads : 4);
+    }
+
+    private SqsClient createSqsClient(Config config) {
+        if (sqsDlqUrl == null || sqsDlqUrl.isEmpty()) {
+            LOGGER.error("forward.amqp.sqsDlqUrl not set: positions that fail to publish will only be retried");
+            return null;
+        }
+        try {
+            String region = config.getString(Keys.FORWARD_AMQP_SQS_REGION, "us-east-1");
+            return SqsClient.builder()
+                    .region(Region.of(region.isEmpty() ? "us-east-1" : region))
                     .httpClientBuilder(UrlConnectionHttpClient.builder())
                     .build();
-        } else {
-            sqs = null;
-            LOGGER.error("forward.amqp.sqsDlqUrl not set: positions that fail to publish will only be retried");
+        } catch (RuntimeException e) {
+            // not a reason to stop Traccar: positions that fail to publish are then only retried
+            LOGGER.error("SQS client not created, positions that fail to publish will only be retried: {}",
+                    describe(e));
+            return null;
         }
-        fallbackExecutor = Executors.newFixedThreadPool(config.getInteger(Keys.FORWARD_AMQP_SQS_THREADS, 4));
     }
 
     /** Serializes now (the Position object keeps changing in the pipeline) and publishes asynchronously. */
@@ -276,7 +299,7 @@ public class AmqpPositionForwarder {
             try {
                 // each send retried on its own, so a failure of the second does not send the first again
                 sendToSqsWithRetry(sqsDlqUrl, prepared.getMessage());
-                if (prepared.getCc() != null) {
+                if (prepared.getCc() != null && sqsPositionsUrl != null) {
                     sendToSqsWithRetry(sqsPositionsUrl, prepared.getMessage());
                 }
                 LOGGER.error("AMQP position forward failed, sent to SQS: {}", describe(error));
@@ -324,6 +347,9 @@ public class AmqpPositionForwarder {
     }
 
     private Channel channel() throws IOException {
+        if (configError != null) {
+            throw configError;
+        }
         if (channel != null && channel.isOpen()) {
             return channel;
         }

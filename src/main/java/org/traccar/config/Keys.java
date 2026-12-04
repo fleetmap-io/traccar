@@ -165,7 +165,7 @@ public final class Keys {
 
     /**
      * SQS queue that receives positions that could not be published to RabbitMQ. If not set, those positions
-     * are only retried. If set, 'forward.amqp.sqsPositionsUrl' is required too.
+     * are only retried. Set 'forward.amqp.sqsPositionsUrl' too, or positions with integrations reach only the DLQ.
      */
     public static final ConfigKey FORWARD_AMQP_SQS_DLQ_URL = new ConfigKey(
             "forward.amqp.sqsDlqUrl", String.class);
