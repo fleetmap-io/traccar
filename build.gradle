@@ -85,6 +85,9 @@ dependencies {
         exclude group: "software.amazon.awssdk", module: "apache-client"
     }
     implementation "software.amazon.awssdk:url-connection-client:2.25.0"
+    implementation("com.rabbitmq:amqp-client:5.26.0") { // last version without netty 4.2
+        exclude group: "org.slf4j" // keep slf4j-api 1.7.30
+    }
     testImplementation "junit:junit:4.13"
 }
 

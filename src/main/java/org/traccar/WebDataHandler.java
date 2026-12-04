@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
 import org.traccar.database.IdentityManager;
+import org.traccar.forward.AmqpPositionForwarder;
 import org.traccar.helper.Checksum;
 import org.traccar.model.Device;
 import org.traccar.model.Position;
@@ -76,6 +77,9 @@ public class WebDataHandler extends BaseDataHandler {
 
     private AtomicInteger deliveryPending;
 
+    // forward.type=amqp: publish to RabbitMQ like eb-node-express /pushPositions instead of POSTing to it
+    private final AmqpPositionForwarder amqpForwarder;
+
     @Inject
     public WebDataHandler(
             Config config, IdentityManager identityManager, ObjectMapper objectMapper, Client client) {
@@ -94,6 +98,9 @@ public class WebDataHandler extends BaseDataHandler {
         this.retryLimit = config.getInteger(Keys.FORWARD_RETRY_LIMIT, 100);
 
         this.deliveryPending = new AtomicInteger(0);
+
+        this.amqpForwarder = "amqp".equals(config.getString("forward.type"))
+                ? new AmqpPositionForwarder(config, objectMapper) : null;
     }
 
     private static String formatSentence(Position position) {
@@ -192,6 +199,13 @@ public class WebDataHandler extends BaseDataHandler {
 
         AsyncRequestAndCallback(Position position) {
 
+            if (amqpForwarder != null) {
+                requestBuilder = null;
+                payload = prepareJsonPayload(position);
+                deliveryPending.incrementAndGet();
+                return;
+            }
+
             String formattedUrl;
             try {
                 formattedUrl = json && !urlVariables ? url : formatRequest(position);
@@ -221,7 +235,15 @@ public class WebDataHandler extends BaseDataHandler {
         }
 
         private void send() {
-            if (json) {
+            if (amqpForwarder != null) {
+                amqpForwarder.forward(payload).whenComplete((result, throwable) -> {
+                    if (throwable == null) {
+                        deliveryPending.decrementAndGet();
+                    } else {
+                        failed(throwable);
+                    }
+                });
+            } else if (json) {
                 try {
                     Entity<String> entity = Entity.entity(objectMapper.writeValueAsString(payload), mediaType);
                     requestBuilder.async().post(entity, this);
