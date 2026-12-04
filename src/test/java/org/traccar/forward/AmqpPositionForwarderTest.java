@@ -3,11 +3,22 @@ package org.traccar.forward;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.Test;
+import org.traccar.config.Config;
+import org.traccar.config.Keys;
 
+import java.net.ServerSocket;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class AmqpPositionForwarderTest {
@@ -70,6 +81,95 @@ public class AmqpPositionForwarderTest {
             fail();
         } catch (IllegalArgumentException expected) {
             assertEquals(Arrays.asList("I-x"), prepared.getCc());
+        }
+    }
+
+    /** Records SQS sends; fails the first {@code failures} sends to each queue. */
+    private static class TestForwarder extends AmqpPositionForwarder {
+
+        private final List<String> sent = Collections.synchronizedList(new ArrayList<>());
+        private final Map<String, Integer> failures = new HashMap<>();
+
+        TestForwarder(Config config, Map<String, Integer> failures) {
+            super(config, new ObjectMapper());
+            this.failures.putAll(failures);
+        }
+
+        @Override
+        protected void sendToSqs(String queueUrl, String body) {
+            synchronized (failures) {
+                int left = failures.getOrDefault(queueUrl, 0);
+                if (left > 0) {
+                    failures.put(queueUrl, left - 1);
+                    throw new IllegalStateException("sqs down");
+                }
+            }
+            sent.add(queueUrl);
+        }
+    }
+
+    private static Config config(boolean positionsUrl) throws Exception {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            port = socket.getLocalPort(); // closed again: connections are refused at once
+        }
+        Config config = new Config();
+        config.setString(Keys.FORWARD_AMQP_URL, "amqp://127.0.0.1:" + port);
+        config.setString(Keys.FORWARD_AMQP_SQS_DLQ_URL, "dlq");
+        if (positionsUrl) {
+            config.setString(Keys.FORWARD_AMQP_SQS_POSITIONS_URL, "positions");
+        }
+        return config;
+    }
+
+    private static Map<String, Object> payload(String integration) throws Exception {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = new ObjectMapper().readValue("{\"position\":{\"attributes\":{}},"
+                + "\"device\":{\"attributes\":{\"integration\":\"" + integration + "\"}}}", Map.class);
+        return payload;
+    }
+
+    @Test
+    public void testDlqRequiresPositionsUrl() throws Exception {
+        try {
+            new TestForwarder(config(false), Collections.emptyMap());
+            fail();
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("sqsPositionsUrl"));
+        }
+    }
+
+    @Test
+    public void testBrokerDownGoesToSqs() throws Exception {
+        TestForwarder forwarder = new TestForwarder(config(true), Collections.emptyMap());
+        forwarder.forward(payload("")).get(30, TimeUnit.SECONDS);
+        assertEquals(Collections.singletonList("dlq"), forwarder.sent);
+        forwarder.sent.clear();
+        forwarder.forward(payload("abc")).get(30, TimeUnit.SECONDS);
+        assertEquals(Arrays.asList("dlq", "positions"), forwarder.sent);
+    }
+
+    @Test
+    public void testSqsSendsRetriedSeparately() throws Exception {
+        // the second queue fails twice: retried on its own, the DLQ gets the position only once
+        Map<String, Integer> failures = new HashMap<>();
+        failures.put("positions", 2);
+        TestForwarder forwarder = new TestForwarder(config(true), failures);
+        forwarder.forward(payload("abc")).get(30, TimeUnit.SECONDS);
+        assertEquals(Arrays.asList("dlq", "positions"), forwarder.sent);
+    }
+
+    @Test
+    public void testBrokerAndSqsDownFails() throws Exception {
+        // the future fails, so WebDataHandler retries the position
+        Map<String, Integer> failures = new HashMap<>();
+        failures.put("dlq", 3);
+        TestForwarder forwarder = new TestForwarder(config(true), failures);
+        try {
+            forwarder.forward(payload("")).get(30, TimeUnit.SECONDS);
+            fail();
+        } catch (ExecutionException expected) {
+            assertTrue(forwarder.sent.isEmpty());
         }
     }
 
