@@ -77,14 +77,15 @@ public class SqsEventForwarder extends EventForwarder {
         try {
             body = Context.getObjectMapper().writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            LOGGER.warn("SQS event forward serialization error", e);
+            LOGGER.error("SQS event forward serialization error", e);
             return;
         }
         executor.execute(() -> {
             try {
                 sqs.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
             } catch (Exception e) {
-                LOGGER.warn("SQS event forward error: device {} type {}", event.getDeviceId(), event.getType(), e);
+                LOGGER.error("SQS event forward error: device {} type {}: {}",
+                        event.getDeviceId(), event.getType(), e.getMessage());
                 fallbackHttp(event, payload);
             }
         });
@@ -96,10 +97,11 @@ public class SqsEventForwarder extends EventForwarder {
         }
         try {
             Context.getClient().target(fallbackUrl).request().async().post(Entity.json(payload));
-            LOGGER.warn("SQS event forward fell back to HTTP {} for device {} type {}",
+            LOGGER.error("SQS event forward fell back to HTTP {} for device {} type {}",
                     fallbackUrl, event.getDeviceId(), event.getType());
         } catch (Exception e) {
-            LOGGER.warn("SQS HTTP fallback error: device {} type {}", event.getDeviceId(), event.getType(), e);
+            LOGGER.error("SQS HTTP fallback error: device {} type {}: {}",
+                    event.getDeviceId(), event.getType(), e.getMessage());
         }
     }
 
