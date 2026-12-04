@@ -60,6 +60,12 @@ jobs:
         echo "Environment=EVENT_FORWARD_URL=${{ vars.EVENT_FORWARD_URL }}" >> ./setup/traccar.service
         echo "Environment=EVENT_FORWARD_SQS_FALLBACK_URL=${{ vars.EVENT_FORWARD_SQS_FALLBACK_URL }}" >> ./setup/traccar.service
         echo "Environment=FORWARD_URL=${{ vars.FORWARD_URL }}" >> ./setup/traccar.service
+        echo "Environment=FORWARD_TYPE=${{ vars.FORWARD_TYPE }}" >> ./setup/traccar.service
+        echo "Environment=FORWARD_AMQP_URL=${{ vars.FORWARD_AMQP_URL }}" >> ./setup/traccar.service
+        echo "Environment=FORWARD_AMQP_USERNAME=${{ secrets.FORWARD_AMQP_USERNAME }}" >> ./setup/traccar.service
+        echo "Environment=FORWARD_AMQP_PASSWORD=${{ secrets.FORWARD_AMQP_PASSWORD }}" >> ./setup/traccar.service
+        echo "Environment=FORWARD_AMQP_SQS_DLQ_URL=${{ vars.FORWARD_AMQP_SQS_DLQ_URL }}" >> ./setup/traccar.service
+        echo "Environment=FORWARD_AMQP_SQS_POSITIONS_URL=${{ vars.FORWARD_AMQP_SQS_POSITIONS_URL }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_TYPE=${{ vars.GEOCODER_TYPE }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_URL=${{ vars.GEOCODER_URL }}" >> ./setup/traccar.service
         echo "Environment=REDIS_HOST=${{ vars.REDIS_HOST }}" >> ./setup/traccar.service

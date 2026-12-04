@@ -139,6 +139,56 @@ public final class Keys {
             "forward.retry.limit", Integer.class);
 
     /**
+     * RabbitMQ URL for 'forward.type' amqp, for example amqp://host:5672. Positions are published to exchange 'E'
+     * with routing key 'P', the way eb-node-express published them.
+     */
+    public static final ConfigKey FORWARD_AMQP_URL = new ConfigKey(
+            "forward.amqp.url", String.class);
+
+    /**
+     * RabbitMQ user name. Overrides the one in 'forward.amqp.url'.
+     */
+    public static final ConfigKey FORWARD_AMQP_USERNAME = new ConfigKey(
+            "forward.amqp.username", String.class);
+
+    /**
+     * RabbitMQ password. Overrides the one in 'forward.amqp.url'.
+     */
+    public static final ConfigKey FORWARD_AMQP_PASSWORD = new ConfigKey(
+            "forward.amqp.password", String.class);
+
+    /**
+     * RabbitMQ connection name shown in the management UI. Defaults to traccar-positions.
+     */
+    public static final ConfigKey FORWARD_AMQP_CONNECTION_NAME = new ConfigKey(
+            "forward.amqp.connectionName", String.class);
+
+    /**
+     * SQS queue that receives positions that could not be published to RabbitMQ. If not set, those positions
+     * are only retried. Set 'forward.amqp.sqsPositionsUrl' too, or positions with integrations reach only the DLQ.
+     */
+    public static final ConfigKey FORWARD_AMQP_SQS_DLQ_URL = new ConfigKey(
+            "forward.amqp.sqsDlqUrl", String.class);
+
+    /**
+     * SQS queue that also receives the failed positions of devices with integrations.
+     */
+    public static final ConfigKey FORWARD_AMQP_SQS_POSITIONS_URL = new ConfigKey(
+            "forward.amqp.sqsPositionsUrl", String.class);
+
+    /**
+     * AWS region of the SQS queues. Defaults to us-east-1.
+     */
+    public static final ConfigKey FORWARD_AMQP_SQS_REGION = new ConfigKey(
+            "forward.amqp.sqsRegion", String.class);
+
+    /**
+     * Threads sending to SQS. Defaults to 4.
+     */
+    public static final ConfigKey FORWARD_AMQP_SQS_THREADS = new ConfigKey(
+            "forward.amqp.sqsThreads", Integer.class);
+
+    /**
      * Boolean flag to enable or disable position filtering.
      */
     public static final ConfigKey FILTER_ENABLE = new ConfigKey(
