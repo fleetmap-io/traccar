@@ -20,6 +20,7 @@ import io.netty.handler.codec.string.StringEncoder;
 import org.traccar.BaseProtocol;
 import org.traccar.PipelineBuilder;
 import org.traccar.TrackerServer;
+import org.traccar.model.Command;
 
 import javax.inject.Inject;
 
@@ -27,6 +28,7 @@ public class StartekProtocol extends BaseProtocol {
 
     @Inject
     public StartekProtocol() {
+        setSupportedDataCommands(Command.TYPE_CUSTOM);
         addServer(new TrackerServer(false, getName()) {
             @Override
             protected void addProtocolHandlers(PipelineBuilder pipeline) {
