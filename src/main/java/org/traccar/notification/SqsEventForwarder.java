@@ -12,7 +12,6 @@ import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
 import javax.ws.rs.client.AsyncInvoker;
-import javax.ws.rs.client.Entity;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -24,8 +23,8 @@ import java.util.concurrent.Executors;
  * The message body is the same JSON the json forwarder posts (same ObjectMapper), so the consumer
  * (Lambda event-and-locations-consumer) needs no change.
  *
- * On SQS failure, falls back to HTTP POST at event.forward.sqs.fallbackUrl (the previous
- * event.forward.url) when that key is set.
+ * A failed send is retried (3 attempts in all); if every attempt fails the event is logged as
+ * an error and dropped.
  *
  * Credentials come from the AWS default chain (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY env vars
  * or ~/.aws/credentials); only sqs:SendMessage on the queue is needed.
@@ -33,15 +32,15 @@ import java.util.concurrent.Executors;
 public class SqsEventForwarder extends EventForwarder {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SqsEventForwarder.class);
+    private static final int ATTEMPTS = 3;
+    private static final long RETRY_DELAY = 200;
 
     private final String queueUrl;
-    private final String fallbackUrl;
     private final SqsClient sqs;
     private final ExecutorService executor;
 
     public SqsEventForwarder() {
         queueUrl = Context.getConfig().getString("event.forward.url");
-        fallbackUrl = Context.getConfig().getString("event.forward.sqs.fallbackUrl");
         sqs = SqsClient.builder()
                 .region(Region.of(Context.getConfig().getString("event.forward.sqs.region", "us-east-1")))
                 .httpClientBuilder(UrlConnectionHttpClient.builder())
@@ -77,29 +76,30 @@ public class SqsEventForwarder extends EventForwarder {
         try {
             body = Context.getObjectMapper().writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            LOGGER.warn("SQS event forward serialization error", e);
+            LOGGER.error("SQS event forward serialization error", e);
             return;
         }
-        executor.execute(() -> {
-            try {
-                sqs.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
-            } catch (Exception e) {
-                LOGGER.warn("SQS event forward error: device {} type {}", event.getDeviceId(), event.getType(), e);
-                fallbackHttp(event, payload);
-            }
-        });
+        executor.execute(() -> send(event, body));
     }
 
-    private void fallbackHttp(Event event, Map<String, Object> payload) {
-        if (fallbackUrl == null || fallbackUrl.isEmpty()) {
-            return;
-        }
-        try {
-            Context.getClient().target(fallbackUrl).request().async().post(Entity.json(payload));
-            LOGGER.warn("SQS event forward fell back to HTTP {} for device {} type {}",
-                    fallbackUrl, event.getDeviceId(), event.getType());
-        } catch (Exception e) {
-            LOGGER.warn("SQS HTTP fallback error: device {} type {}", event.getDeviceId(), event.getType(), e);
+    private void send(Event event, String body) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                sqs.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
+                return;
+            } catch (Exception e) {
+                if (attempt >= ATTEMPTS) {
+                    LOGGER.error("SQS event forward failed, event dropped: device {} type {}: {}",
+                            event.getDeviceId(), event.getType(), e.getMessage());
+                    return;
+                }
+                try {
+                    Thread.sleep(RETRY_DELAY * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
         }
     }
 
