@@ -3,6 +3,9 @@ package org.traccar.protocol;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Turns Inosat Xpert (generic data) payloads into the comma separated strings the old Receiver produced
@@ -10,6 +13,9 @@ import java.math.RoundingMode;
  * strings are stored as is in the rawXpert attribute.
  */
 final class InosatXpert {
+
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC);
 
     private InosatXpert() {
     }
@@ -39,6 +45,27 @@ final class InosatXpert {
         }
     }
 
+    /**
+     * Open protocol xpert message: BCD date, altitude, '$', type char, ',' and the ASCII fields.
+     * The altitude is the two bytes written as decimal numbers one after the other, like the C# code did.
+     */
+    static String decodeOpen(byte[] p) {
+        try {
+            long time = InosatRecord.parseTimestamp(InosatRecord.bcd(p, 0, 6), true);
+            short altitude = Short.parseShort(Integer.toString(p[7] & 0xFF) + (p[6] & 0xFF));
+            char type = (char) (p[9] & 0xFF);
+            StringBuilder s = new StringBuilder();
+            s.append(type).append(',').append(DATE_FORMAT.format(Instant.ofEpochSecond(time)));
+            if (type == '1') {
+                s.append(',').append(altitude);
+            }
+            s.append(',').append(ascii(p, 11, p.length - 11 - 1));
+            return s.toString();
+        } catch (RuntimeException e) {
+            return fallback(p);
+        }
+    }
+
     /** Generic binary data message (60). */
     static String decodeBinary(byte[] p) {
         try {
@@ -62,7 +89,7 @@ final class InosatXpert {
         }
     }
 
-    private static String fallback(byte[] p) {
+    static String fallback(byte[] p) {
         StringBuilder s = new StringBuilder("-1,20000101000000,");
         for (int i = 0; i < p.length; i++) {
             if (i > 0) {

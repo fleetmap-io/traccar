@@ -34,6 +34,13 @@ public final class Keys {
             ".source", String.class);
 
     /**
+     * Redis URL for the Inosat commands, e.g. redis://:password@host:6379 (special characters in the password
+     * percent encoded). Commands are written to the "commands" hash by the web app. Commands are off when not set.
+     */
+    public static final ConfigKey INOSAT_REDIS = new ConfigKey(
+            "inosat.redis", String.class);
+
+    /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
      */
     public static final ConfigKey SERVER_TIMEOUT = new ConfigKey(

@@ -52,11 +52,8 @@ public class InosatProtocolDecoder extends BaseProtocolDecoder {
     protected Object decode(Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
 
         byte[] frame = ByteBufUtil.getBytes((ByteBuf) msg);
-        if (frame.length < 5) {
-            return null;
-        }
 
-        InosatRecord record = InosatRecord.decode(frame);
+        InosatRecord record = decodeRecord(frame);
         if (record != null) {
             if (batch.size() >= MAX_BATCH) {
                 LOGGER.error("Inosat batch over {} messages without end of route, dropped: unit {}",
@@ -66,10 +63,8 @@ public class InosatProtocolDecoder extends BaseProtocolDecoder {
             batch.add(record);
         }
 
-        int version = frame[0] & 0xFF;
-        boolean endOfRoute = version >= InosatRecord.V40 && version <= InosatRecord.V43
-                && (frame[4] & 0xFF) == InosatRecord.TYPE_ROUTE_EXTRACTION_END;
-        if (!endOfRoute) {
+        byte[] ack = endOfRouteAck(frame);
+        if (ack == null) {
             return null;
         }
 
@@ -82,10 +77,38 @@ public class InosatProtocolDecoder extends BaseProtocolDecoder {
             batch.clear();
             // acknowledged even when nothing could be decoded, so the unit does not resend it forever
             if (channel != null) {
-                channel.writeAndFlush(new NetworkMessage(Unpooled.wrappedBuffer(endOfRouteAck(version)), remoteAddress));
+                channel.writeAndFlush(new NetworkMessage(Unpooled.wrappedBuffer(ack), remoteAddress));
+                InosatCommands commands = InosatCommands.getInstance();
+                if (commands != null && record != null && !record.imei.isEmpty()) {
+                    commands.register(record.imei, channel, isOpenProtocol());
+                    commands.trySend(record.imei, true);
+                }
             }
         }
         return positions == null || positions.isEmpty() ? null : positions;
+    }
+
+    /** Decodes one frame, null when it cannot be decoded. */
+    protected InosatRecord decodeRecord(byte[] frame) {
+        return InosatRecord.decode(frame);
+    }
+
+    /** The acknowledge to send when the frame is an end of route message, otherwise null. */
+    protected byte[] endOfRouteAck(byte[] frame) {
+        if (frame.length < 5) {
+            return null;
+        }
+        int version = frame[0] & 0xFF;
+        if (version >= InosatRecord.V40 && version <= InosatRecord.V43
+                && (frame[4] & 0xFF) == InosatRecord.TYPE_ROUTE_EXTRACTION_END) {
+            return endOfRouteAck(version);
+        }
+        return null;
+    }
+
+    /** The open protocol variant (ICP units), which uses another message format for the tachograph tunnel. */
+    protected boolean isOpenProtocol() {
+        return false;
     }
 
     /** End of route acknowledge: version, client 0, type 7, 0, 0 locations, XOR checksum; escaped and framed. */

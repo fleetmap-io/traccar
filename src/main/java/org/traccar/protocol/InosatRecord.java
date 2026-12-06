@@ -64,7 +64,7 @@ final class InosatRecord {
     Short fuelTankLevel;
     Integer incDistance;
 
-    private InosatRecord() {
+    InosatRecord() {
     }
 
     /**
@@ -158,7 +158,7 @@ final class InosatRecord {
         }
     }
 
-    private static byte[] contents(byte[] message, int offset, int length) {
+    static byte[] contents(byte[] message, int offset, int length) {
         if (offset + length > message.length) {
             throw new IndexOutOfBoundsException();
         }
@@ -262,19 +262,7 @@ final class InosatRecord {
             driverId = (m[offset] & 0xFF) * 256 + (m[offset + 1] & 0xFF);
             offset += 2;
         } else {
-            int keyType = m[offset] & 0xFF;
-            int keyLength = driverKeyLength(keyType);
-            if (keyLength > 0) {
-                long key = 0;
-                for (int i = 0; i < keyLength; i++) {
-                    int b = m[offset + 1 + i] & 0xFF;
-                    if (keyType == 'U') {
-                        b = Integer.reverse(b) >>> 24;
-                    }
-                    key = key * 256 + b;
-                }
-                driverId = key;
-            }
+            driverId = driverKey(m, offset);
             offset += 6;
         }
 
@@ -315,6 +303,21 @@ final class InosatRecord {
         location = true;
     }
 
+    /** Driver key: type char and up to 5 bytes, 0 when there is no key. 'U' keys have the bits reversed. */
+    static long driverKey(byte[] m, int offset) {
+        int keyType = m[offset] & 0xFF;
+        int keyLength = driverKeyLength(keyType);
+        long key = 0;
+        for (int i = 0; i < keyLength; i++) {
+            int b = m[offset + 1 + i] & 0xFF;
+            if (keyType == 'U') {
+                b = Integer.reverse(b) >>> 24;
+            }
+            key = key * 256 + b;
+        }
+        return key;
+    }
+
     private static int driverKeyLength(int keyType) {
         switch (keyType) {
             case 'U':
@@ -331,11 +334,11 @@ final class InosatRecord {
         }
     }
 
-    private static boolean bit(int value, int position) {
+    static boolean bit(int value, int position) {
         return (value & (1 << position)) != 0;
     }
 
-    private static float temperature(int value) {
+    static float temperature(int value) {
         if (value == 175) {
             return 175; // invalid value marker, kept as is
         }
@@ -343,7 +346,7 @@ final class InosatRecord {
     }
 
     /** Degrees and decimal minutes (DDMM and MMMM) to decimal degrees, in single precision like the C# code. */
-    private static float gmdToGd(int integerPart, int decimalPart) {
+    static float gmdToGd(int integerPart, int decimalPart) {
         float result = integerPart / 100;
         float minutes = (integerPart % 100) + ((float) decimalPart / 10000);
         result += minutes / 60;
