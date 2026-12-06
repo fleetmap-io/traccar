@@ -27,6 +27,13 @@ public final class Keys {
             ".timeout", Integer.class);
 
     /**
+     * Value of the "source" attribute added to every position of the protocol (used by inosat, to tell which
+     * receiver the position came through). Not set by default.
+     */
+    public static final ConfigSuffix PROTOCOL_SOURCE = new ConfigSuffix(
+            ".source", String.class);
+
+    /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
      */
     public static final ConfigKey SERVER_TIMEOUT = new ConfigKey(
