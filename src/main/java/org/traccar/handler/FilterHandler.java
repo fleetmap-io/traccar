@@ -15,6 +15,9 @@
  */
 package org.traccar.handler;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import io.netty.channel.ChannelHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +29,9 @@ import org.traccar.helper.UnitsConverter;
 import org.traccar.model.Position;
 
 import java.util.Arrays;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +49,10 @@ public class FilterHandler extends BaseDataHandler {
     private static final long DUPLICATE_WINDOW_NANOS = TimeUnit.MINUTES.toNanos(15);
 
     private final boolean filterDuplicate;
-    private final Map<List<Object>, Long> recentPositions = new LinkedHashMap<>();
+    private static final ObjectMapper FINGERPRINT_MAPPER = new ObjectMapper()
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+
+    private final Map<ByteBuffer, Long> recentPositions = new LinkedHashMap<>();
     private final boolean filterInvalid;
     private final boolean filterZero;
     private final long filterFuture;
@@ -204,16 +213,27 @@ public class FilterHandler extends BaseDataHandler {
         if (raw == null || raw.isEmpty()) {
             return false;
         }
-        // Keep the original payload in the key: a decoded match alone is insufficient.
+        // Include the original payload in the fingerprint.
         Map<String, Object> attributes = new HashMap<>(position.getAttributes());
         // DistanceHandler calculates these from the previous position, which can change between replays.
         attributes.remove(Position.KEY_DISTANCE);
         attributes.remove(Position.KEY_TOTAL_DISTANCE);
-        List<Object> key = Arrays.asList(position.getDeviceId(), position.getProtocol(),
+        List<Object> fields = Arrays.asList(position.getDeviceId(), position.getProtocol(),
                 position.getFixTime(), position.getDeviceTime(), position.getValid(), position.getOutdated(),
                 position.getLatitude(), position.getLongitude(), position.getAltitude(),
                 position.getSpeed(), position.getCourse(), position.getAccuracy(), position.getAddress(),
                 position.getNetwork(), attributes);
+        ByteBuffer key;
+        try {
+            byte[] fingerprint = MessageDigest.getInstance("SHA-256")
+                    .digest(FINGERPRINT_MAPPER.writeValueAsBytes(fields));
+            key = ByteBuffer.wrap(fingerprint);
+        } catch (JsonProcessingException e) {
+            // A position that cannot be fingerprinted still needs to be processed.
+            return false;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
         synchronized (recentPositions) {
             long now = System.nanoTime();
             var entries = recentPositions.entrySet().iterator();
