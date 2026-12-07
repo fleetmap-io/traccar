@@ -210,9 +210,6 @@ public class FilterHandler extends BaseDataHandler {
 
     private boolean filterDuplicate(Position position) {
         String raw = position.getString(Position.KEY_ORIGINAL);
-        if (raw == null || raw.isEmpty()) {
-            return false;
-        }
         Map<String, Object> attributes = new HashMap<>(position.getAttributes());
         attributes.remove(Position.KEY_ORIGINAL);
         // DistanceHandler calculates these from the previous position, which can change between replays.

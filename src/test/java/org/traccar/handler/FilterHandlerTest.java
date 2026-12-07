@@ -105,6 +105,8 @@ public class FilterHandlerTest extends BaseTest {
         FilterHandler handler = new FilterHandler(config);
         Position position = createPosition(1, new Date(1000), true, 10, 10, 10, 10, 10);
         assertNotNull(handler.handlePosition(position));
+        assertNull(handler.handlePosition(position));
+        position.set(Position.KEY_ALARM, Position.ALARM_GENERAL);
         assertNotNull(handler.handlePosition(position));
     }
 
