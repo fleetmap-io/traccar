@@ -256,7 +256,13 @@ public class FilterHandler extends BaseDataHandler {
 
     @Override
     protected Position handlePosition(Position position) {
-        if (filter(position) || filterDuplicate && filterDuplicate(position)) {
+        if (filter(position)) {
+            return null;
+        }
+        if (filterDuplicate && filterDuplicate(position)) {
+            // same level and format as the other filters, so the dropped positions can be counted in the log
+            LOGGER.error("deviceId: {}, filter: Duplicate, fixTime: {}, protocol: {}",
+                    position.getDeviceId(), position.getFixTime(), position.getProtocol());
             return null;
         }
         return position;
