@@ -76,6 +76,25 @@ public class FilterHandlerTest extends BaseTest {
     }
 
     @Test
+    public void testReplayAfterNewerPosition() {
+        Config config = new Config();
+        config.setString(Keys.FILTER_REPLAY, "true");
+        FilterHandler handler = new FilterHandler(config);
+        Date fixTime = new Date(1000);
+        Position first = createPosition(1, fixTime, true, 10, 10, 10, 10, 10);
+        first.set(Position.KEY_DISTANCE, 100.0);
+        assertNotNull(handler.handlePosition(first));
+        assertNotNull(handler.handlePosition(createPosition(1, new Date(2000), true, 10, 10, 10, 10, 10)));
+
+        Position replay = createPosition(1, fixTime, true, 10, 10, 10, 10, 10);
+        replay.set(Position.KEY_DISTANCE, 200.0);
+        assertNull(handler.handlePosition(replay));
+
+        replay.set(Position.KEY_ALARM, Position.ALARM_GENERAL);
+        assertNotNull(handler.handlePosition(replay));
+    }
+
+    @Test
     public void testSkipAttributes() {
 
         Position position = createPosition(0, new Date(), true, 10, 10, 10, 0, 10);

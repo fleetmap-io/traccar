@@ -224,6 +224,9 @@ public final class Keys {
     /**
      * Filter duplicate records (duplicates are detected by time value).
      */
+    public static final ConfigKey FILTER_REPLAY = new ConfigKey(
+            "filter.replay", Boolean.class);
+
     public static final ConfigKey FILTER_DUPLICATE = new ConfigKey(
             "filter.duplicate", Boolean.class);
 

@@ -25,6 +25,13 @@ import org.traccar.config.Keys;
 import org.traccar.helper.UnitsConverter;
 import org.traccar.model.Position;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
 import static org.traccar.helper.UnitsConverter.kphFromKnots;
 
 @ChannelHandler.Sharable
@@ -32,6 +39,11 @@ public class FilterHandler extends BaseDataHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FilterHandler.class);
 
+    private static final int REPLAY_CACHE_SIZE = 200_000;
+    private static final long REPLAY_WINDOW_NANOS = TimeUnit.MINUTES.toNanos(15);
+
+    private final boolean filterReplay;
+    private final Map<List<Object>, Long> recentPositions = new LinkedHashMap<>();
     private final boolean filterInvalid;
     private final boolean filterZero;
     private final boolean filterDuplicate;
@@ -46,6 +58,7 @@ public class FilterHandler extends BaseDataHandler {
     private final boolean skipAttributes;
 
     public FilterHandler(Config config) {
+        filterReplay = config.getBoolean(Keys.FILTER_REPLAY);
         filterInvalid = config.getBoolean(Keys.FILTER_INVALID);
         filterZero = config.getBoolean(Keys.FILTER_ZERO);
         filterDuplicate = config.getBoolean(Keys.FILTER_DUPLICATE);
@@ -203,9 +216,42 @@ public class FilterHandler extends BaseDataHandler {
         return false;
     }
 
+    private boolean filterReplay(Position position) {
+        Map<String, Object> attributes = new HashMap<>(position.getAttributes());
+        // DistanceHandler calculates these from the previous position, which can change between replays.
+        attributes.remove(Position.KEY_DISTANCE);
+        attributes.remove(Position.KEY_TOTAL_DISTANCE);
+        List<Object> key = Arrays.asList(position.getDeviceId(), position.getProtocol(),
+                position.getFixTime(), position.getDeviceTime(), position.getValid(), position.getOutdated(),
+                position.getLatitude(), position.getLongitude(), position.getAltitude(),
+                position.getSpeed(), position.getCourse(), position.getAccuracy(), position.getAddress(),
+                position.getNetwork(), attributes);
+        synchronized (recentPositions) {
+            long now = System.nanoTime();
+            var entries = recentPositions.entrySet().iterator();
+            while (entries.hasNext()) {
+                var oldest = entries.next();
+                if (now - oldest.getValue() < REPLAY_WINDOW_NANOS) {
+                    break;
+                }
+                entries.remove();
+            }
+            if (recentPositions.containsKey(key)) {
+                return true;
+            }
+            if (recentPositions.size() >= REPLAY_CACHE_SIZE) {
+                var keys = recentPositions.keySet().iterator();
+                keys.next();
+                keys.remove();
+            }
+            recentPositions.put(key, now);
+            return false;
+        }
+    }
+
     @Override
     protected Position handlePosition(Position position) {
-        if (filter(position)) {
+        if (filter(position) || filterReplay && filterReplay(position)) {
             return null;
         }
         return position;
