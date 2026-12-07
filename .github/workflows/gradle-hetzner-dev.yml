@@ -55,8 +55,10 @@ jobs:
         SOURCE: "setup/traccar.run"
         REMOTE_HOST: ${{ vars.REMOTE_HOST_DEV }}
         REMOTE_USER: ${{ secrets.REMOTE_USER }}
+        SCRIPT_AFTER_REQUIRED: "true"
         SCRIPT_AFTER: |
+          set -e
           sudo service traccar stop
           sudo /home/${{ secrets.REMOTE_USER }}/traccar.run
           sudo service traccar start
-          echo $RSYNC_STDOUT
+          sudo systemctl is-active --quiet traccar
