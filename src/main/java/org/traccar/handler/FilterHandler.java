@@ -213,12 +213,12 @@ public class FilterHandler extends BaseDataHandler {
         if (raw == null || raw.isEmpty()) {
             return false;
         }
-        // Include the original payload in the fingerprint.
         Map<String, Object> attributes = new HashMap<>(position.getAttributes());
+        attributes.remove(Position.KEY_ORIGINAL);
         // DistanceHandler calculates these from the previous position, which can change between replays.
         attributes.remove(Position.KEY_DISTANCE);
         attributes.remove(Position.KEY_TOTAL_DISTANCE);
-        List<Object> fields = Arrays.asList(position.getDeviceId(), position.getProtocol(),
+        List<Object> fields = Arrays.asList(raw, position.getDeviceId(), position.getProtocol(),
                 position.getFixTime(), position.getDeviceTime(), position.getValid(), position.getOutdated(),
                 position.getLatitude(), position.getLongitude(), position.getAltitude(),
                 position.getSpeed(), position.getCourse(), position.getAccuracy(), position.getAddress(),
