@@ -15,6 +15,9 @@
  */
 package org.traccar.handler;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import io.netty.channel.ChannelHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +28,16 @@ import org.traccar.config.Keys;
 import org.traccar.helper.UnitsConverter;
 import org.traccar.model.Position;
 
+import java.util.Arrays;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
 import static org.traccar.helper.UnitsConverter.kphFromKnots;
 
 @ChannelHandler.Sharable
@@ -32,9 +45,16 @@ public class FilterHandler extends BaseDataHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FilterHandler.class);
 
+    private static final int DUPLICATE_CACHE_SIZE = 200_000;
+    private static final long DUPLICATE_WINDOW_NANOS = TimeUnit.MINUTES.toNanos(15);
+
+    private final boolean filterDuplicate;
+    private static final ObjectMapper FINGERPRINT_MAPPER = new ObjectMapper()
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+
+    private final Map<ByteBuffer, Long> recentPositions = new LinkedHashMap<>();
     private final boolean filterInvalid;
     private final boolean filterZero;
-    private final boolean filterDuplicate;
     private final long filterFuture;
     private final boolean filterApproximate;
     private final int filterAccuracy;
@@ -46,9 +66,9 @@ public class FilterHandler extends BaseDataHandler {
     private final boolean skipAttributes;
 
     public FilterHandler(Config config) {
+        filterDuplicate = config.getBoolean(Keys.FILTER_DUPLICATE);
         filterInvalid = config.getBoolean(Keys.FILTER_INVALID);
         filterZero = config.getBoolean(Keys.FILTER_ZERO);
-        filterDuplicate = config.getBoolean(Keys.FILTER_DUPLICATE);
         filterFuture = config.getLong(Keys.FILTER_FUTURE) * 1000;
         filterAccuracy = config.getInteger(Keys.FILTER_ACCURACY);
         filterApproximate = config.getBoolean(Keys.FILTER_APPROXIMATE);
@@ -68,18 +88,6 @@ public class FilterHandler extends BaseDataHandler {
 
     private boolean filterZero(Position position) {
         return filterZero && position.getLatitude() == 0.0 && position.getLongitude() == 0.0;
-    }
-
-    private boolean filterDuplicate(Position position, Position last) {
-        if (filterDuplicate && last != null && position.getFixTime().equals(last.getFixTime())) {
-            for (String key : position.getAttributes().keySet()) {
-                if (!last.getAttributes().containsKey(key)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return false;
     }
 
     private boolean filterFuture(Position position) {
@@ -170,9 +178,6 @@ public class FilterHandler extends BaseDataHandler {
         if (filterZero(position)) {
             filterType.append("Zero ");
         }
-        if (filterDuplicate(position, last) && insideLimit(position, last) && noSkippedAttributes(position)) {
-            filterType.append("Duplicate ");
-        }
         if (filterFuture(position)) {
             filterType.append("Future ");
         }
@@ -203,9 +208,61 @@ public class FilterHandler extends BaseDataHandler {
         return false;
     }
 
+    private boolean filterDuplicate(Position position) {
+        String raw = position.getString(Position.KEY_ORIGINAL);
+        Map<String, Object> attributes = new HashMap<>(position.getAttributes());
+        attributes.remove(Position.KEY_ORIGINAL);
+        // DistanceHandler calculates these from the previous position, which can change between replays.
+        attributes.remove(Position.KEY_DISTANCE);
+        attributes.remove(Position.KEY_TOTAL_DISTANCE);
+        List<Object> fields = Arrays.asList(raw, position.getDeviceId(), position.getProtocol(),
+                position.getFixTime(), position.getDeviceTime(), position.getValid(), position.getOutdated(),
+                position.getLatitude(), position.getLongitude(), position.getAltitude(),
+                position.getSpeed(), position.getCourse(), position.getAccuracy(), position.getAddress(),
+                position.getNetwork(), attributes);
+        ByteBuffer key;
+        try {
+            byte[] fingerprint = MessageDigest.getInstance("SHA-256")
+                    .digest(FINGERPRINT_MAPPER.writeValueAsBytes(fields));
+            key = ByteBuffer.wrap(fingerprint);
+        } catch (JsonProcessingException e) {
+            // A position that cannot be fingerprinted still needs to be processed.
+            return false;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        synchronized (recentPositions) {
+            long now = System.nanoTime();
+            var entries = recentPositions.entrySet().iterator();
+            while (entries.hasNext()) {
+                var oldest = entries.next();
+                if (now - oldest.getValue() < DUPLICATE_WINDOW_NANOS) {
+                    break;
+                }
+                entries.remove();
+            }
+            if (recentPositions.containsKey(key)) {
+                return true;
+            }
+            if (recentPositions.size() >= DUPLICATE_CACHE_SIZE) {
+                var keys = recentPositions.keySet().iterator();
+                keys.next();
+                keys.remove();
+            }
+            recentPositions.put(key, now);
+            return false;
+        }
+    }
+
     @Override
     protected Position handlePosition(Position position) {
         if (filter(position)) {
+            return null;
+        }
+        if (filterDuplicate && filterDuplicate(position)) {
+            // same level and format as the other filters, so the dropped positions can be counted in the log
+            LOGGER.error("deviceId: {}, filter: Duplicate, fixTime: {}, protocol: {}",
+                    position.getDeviceId(), position.getFixTime(), position.getProtocol());
             return null;
         }
         return position;

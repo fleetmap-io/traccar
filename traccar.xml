@@ -57,6 +57,7 @@
   <entry key='geocoder.format'>%f</entry>
 
   <entry key='notificator.types'>web</entry>
+  <entry key='filter.duplicate'>true</entry>
   <entry key='filter.zero'>true</entry>
   <entry key='filter.future'>300</entry>
   <entry key='filter.maxSpeed'>118</entry>
