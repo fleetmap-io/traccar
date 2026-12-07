@@ -80,9 +80,9 @@ jobs:
         echo "Environment=WATCHDOG_USEC=60" >> ./setup/traccar.service
         # inosat units; a port still taken by another process is logged and left off, traccar starts anyway
         echo "Environment=INOSAT_PORT=9090" >> ./setup/traccar.service
-        echo "Environment=INOSAT_SOURCE=us-nlb" >> ./setup/traccar.service
+        echo "Environment=INOSAT_SOURCE=direct_traccar" >> ./setup/traccar.service
         echo "Environment=INOSATOPEN_PORT=9095" >> ./setup/traccar.service
-        echo "Environment=INOSATOPEN_SOURCE=us-nlb-icp" >> ./setup/traccar.service
+        echo "Environment=INOSATOPEN_SOURCE=direct_traccar_icp" >> ./setup/traccar.service
         # the password is percent-encoded in the url and systemd reads % as a specifier, so it is doubled
         echo "Environment=INOSAT_REDIS=${INOSAT_REDIS//%/%%}" >> ./setup/traccar.service
 
