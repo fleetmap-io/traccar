@@ -56,6 +56,7 @@ jobs:
         # passed as env vars: written into the script, a $ in the password would be expanded by the shell
         FORWARD_AMQP_USERNAME: ${{ secrets.FORWARD_AMQP_USERNAME }}
         FORWARD_AMQP_PASSWORD: ${{ secrets.FORWARD_AMQP_PASSWORD }}
+        INOSAT_REDIS: ${{ secrets.INOSAT_REDIS }}
       run: |
         echo "Environment=DATABASE_PASSWORD=${{ secrets.DB_PASSWORD }}" >> ./setup/traccar.service
         echo "Environment=DOMAIN=${{ vars.DOMAIN }}" >> ./setup/traccar.service
@@ -77,6 +78,13 @@ jobs:
         echo "Environment=LOGGER_CONSOLE=false" >> ./setup/traccar.service
         echo "Environment=WEB_PORT=80" >> ./setup/traccar.service
         echo "Environment=WATCHDOG_USEC=60" >> ./setup/traccar.service
+        # inosat units; a port still taken by another process is logged and left off, traccar starts anyway
+        echo "Environment=INOSAT_PORT=9090" >> ./setup/traccar.service
+        echo "Environment=INOSAT_SOURCE=us-nlb" >> ./setup/traccar.service
+        echo "Environment=INOSATOPEN_PORT=9095" >> ./setup/traccar.service
+        echo "Environment=INOSATOPEN_SOURCE=us-nlb-icp" >> ./setup/traccar.service
+        # the password is percent-encoded in the url and systemd reads % as a specifier, so it is doubled
+        echo "Environment=INOSAT_REDIS=${INOSAT_REDIS//%/%%}" >> ./setup/traccar.service
 
     - name: Build installers
       working-directory: ./setup
