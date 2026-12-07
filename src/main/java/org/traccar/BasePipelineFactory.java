@@ -52,8 +52,6 @@ import org.traccar.handler.OpenChannelHandler;
 import org.traccar.handler.RemoteAddressHandler;
 import org.traccar.handler.StandardLoggingHandler;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 public abstract class BasePipelineFactory extends ChannelInitializer<Channel> {
@@ -62,11 +60,13 @@ public abstract class BasePipelineFactory extends ChannelInitializer<Channel> {
 
     private final TrackerServer server;
     private final String protocol;
+    private boolean eventsEnabled;
     private int timeout;
 
     public BasePipelineFactory(TrackerServer server, String protocol) {
         this.server = server;
         this.protocol = protocol;
+        eventsEnabled = Context.getConfig().getBoolean(Keys.EVENT_ENABLE);
         timeout = Context.getConfig().getInteger(Keys.PROTOCOL_TIMEOUT.withPrefix(protocol));
         if (timeout == 0) {
             timeout = Context.getConfig().getInteger(Keys.SERVER_TIMEOUT);
@@ -134,33 +134,7 @@ public abstract class BasePipelineFactory extends ChannelInitializer<Channel> {
         addHandlers(
                 pipeline,
                 FilterHandler.class,
-                GeocoderHandler.class);
-
-        for (ChannelHandler handler : getHandlersAfterGeocoder()) {
-            pipeline.addLast(handler);
-        }
-
-        pipeline.addLast(new MainEventHandler());
-    }
-
-    @SafeVarargs
-    private static void addInstances(List<ChannelHandler> handlers, Class<? extends ChannelHandler>... handlerClasses) {
-        for (Class<? extends ChannelHandler> handlerClass : handlerClasses) {
-            ChannelHandler handler = Main.getInjector().getInstance(handlerClass);
-            if (handler != null) {
-                handlers.add(handler);
-            }
-        }
-    }
-
-    /**
-     * The handlers a position goes through after the geocoder, in order, up to but not including the
-     * MainEventHandler. Also used by DetachedPipeline to finish a position whose connection is gone.
-     */
-    public static List<ChannelHandler> getHandlersAfterGeocoder() {
-        List<ChannelHandler> handlers = new ArrayList<>();
-        addInstances(
-                handlers,
+                GeocoderHandler.class,
                 MotionHandler.class,
                 CopyAttributesHandler.class,
                 EngineHoursHandler.class,
@@ -170,9 +144,9 @@ public abstract class BasePipelineFactory extends ChannelInitializer<Channel> {
                 DefaultDataHandler.class,
                 WebDataHandler.class);
 
-        if (Context.getConfig().getBoolean(Keys.EVENT_ENABLE)) {
-            addInstances(
-                    handlers,
+        if (eventsEnabled) {
+            addHandlers(
+                    pipeline,
                     CommandResultEventHandler.class,
                     FuelDropEventHandler.class,
                     MotionEventHandler.class,
@@ -183,7 +157,8 @@ public abstract class BasePipelineFactory extends ChannelInitializer<Channel> {
                     MaintenanceEventHandler.class,
                     DriverEventHandler.class);
         }
-        return handlers;
+
+        pipeline.addLast(new MainEventHandler());
     }
 
     private void addDynamicHandlers(ChannelPipeline pipeline) {
