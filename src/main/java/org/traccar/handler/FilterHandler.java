@@ -39,14 +39,13 @@ public class FilterHandler extends BaseDataHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FilterHandler.class);
 
-    private static final int REPLAY_CACHE_SIZE = 200_000;
-    private static final long REPLAY_WINDOW_NANOS = TimeUnit.MINUTES.toNanos(15);
+    private static final int DUPLICATE_CACHE_SIZE = 200_000;
+    private static final long DUPLICATE_WINDOW_NANOS = TimeUnit.MINUTES.toNanos(15);
 
-    private final boolean filterReplay;
+    private final boolean filterDuplicate;
     private final Map<List<Object>, Long> recentPositions = new LinkedHashMap<>();
     private final boolean filterInvalid;
     private final boolean filterZero;
-    private final boolean filterDuplicate;
     private final long filterFuture;
     private final boolean filterApproximate;
     private final int filterAccuracy;
@@ -58,10 +57,9 @@ public class FilterHandler extends BaseDataHandler {
     private final boolean skipAttributes;
 
     public FilterHandler(Config config) {
-        filterReplay = config.getBoolean(Keys.FILTER_REPLAY);
+        filterDuplicate = config.getBoolean(Keys.FILTER_DUPLICATE);
         filterInvalid = config.getBoolean(Keys.FILTER_INVALID);
         filterZero = config.getBoolean(Keys.FILTER_ZERO);
-        filterDuplicate = config.getBoolean(Keys.FILTER_DUPLICATE);
         filterFuture = config.getLong(Keys.FILTER_FUTURE) * 1000;
         filterAccuracy = config.getInteger(Keys.FILTER_ACCURACY);
         filterApproximate = config.getBoolean(Keys.FILTER_APPROXIMATE);
@@ -81,18 +79,6 @@ public class FilterHandler extends BaseDataHandler {
 
     private boolean filterZero(Position position) {
         return filterZero && position.getLatitude() == 0.0 && position.getLongitude() == 0.0;
-    }
-
-    private boolean filterDuplicate(Position position, Position last) {
-        if (filterDuplicate && last != null && position.getFixTime().equals(last.getFixTime())) {
-            for (String key : position.getAttributes().keySet()) {
-                if (!last.getAttributes().containsKey(key)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return false;
     }
 
     private boolean filterFuture(Position position) {
@@ -183,9 +169,6 @@ public class FilterHandler extends BaseDataHandler {
         if (filterZero(position)) {
             filterType.append("Zero ");
         }
-        if (filterDuplicate(position, last) && insideLimit(position, last) && noSkippedAttributes(position)) {
-            filterType.append("Duplicate ");
-        }
         if (filterFuture(position)) {
             filterType.append("Future ");
         }
@@ -216,7 +199,7 @@ public class FilterHandler extends BaseDataHandler {
         return false;
     }
 
-    private boolean filterReplay(Position position) {
+    private boolean filterDuplicate(Position position) {
         String raw = position.getString(Position.KEY_ORIGINAL);
         if (raw == null || raw.isEmpty()) {
             return false;
@@ -236,7 +219,7 @@ public class FilterHandler extends BaseDataHandler {
             var entries = recentPositions.entrySet().iterator();
             while (entries.hasNext()) {
                 var oldest = entries.next();
-                if (now - oldest.getValue() < REPLAY_WINDOW_NANOS) {
+                if (now - oldest.getValue() < DUPLICATE_WINDOW_NANOS) {
                     break;
                 }
                 entries.remove();
@@ -244,7 +227,7 @@ public class FilterHandler extends BaseDataHandler {
             if (recentPositions.containsKey(key)) {
                 return true;
             }
-            if (recentPositions.size() >= REPLAY_CACHE_SIZE) {
+            if (recentPositions.size() >= DUPLICATE_CACHE_SIZE) {
                 var keys = recentPositions.keySet().iterator();
                 keys.next();
                 keys.remove();
@@ -256,7 +239,7 @@ public class FilterHandler extends BaseDataHandler {
 
     @Override
     protected Position handlePosition(Position position) {
-        if (filter(position) || filterReplay && filterReplay(position)) {
+        if (filter(position) || filterDuplicate && filterDuplicate(position)) {
             return null;
         }
         return position;

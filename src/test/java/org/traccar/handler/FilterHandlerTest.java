@@ -22,7 +22,6 @@ public class FilterHandlerTest extends BaseTest {
         Config config = new Config();
         config.setString(Keys.FILTER_INVALID, String.valueOf(true));
         config.setString(Keys.FILTER_ZERO, String.valueOf(true));
-        config.setString(Keys.FILTER_DUPLICATE, String.valueOf(true));
         config.setString(Keys.FILTER_FUTURE, String.valueOf(5 * 60));
         config.setString(Keys.FILTER_APPROXIMATE, String.valueOf(true));
         config.setString(Keys.FILTER_STATIC, String.valueOf(true));
@@ -78,7 +77,7 @@ public class FilterHandlerTest extends BaseTest {
     @Test
     public void testReplayAfterNewerPosition() {
         Config config = new Config();
-        config.setString(Keys.FILTER_REPLAY, "true");
+        config.setString(Keys.FILTER_DUPLICATE, "true");
         FilterHandler handler = new FilterHandler(config);
         Date fixTime = new Date(1000);
         Position first = createPosition(1, fixTime, true, 10, 10, 10, 10, 10);
@@ -102,7 +101,7 @@ public class FilterHandlerTest extends BaseTest {
     @Test
     public void testReplayWithoutRawPayload() {
         Config config = new Config();
-        config.setString(Keys.FILTER_REPLAY, "true");
+        config.setString(Keys.FILTER_DUPLICATE, "true");
         FilterHandler handler = new FilterHandler(config);
         Position position = createPosition(1, new Date(1000), true, 10, 10, 10, 10, 10);
         assertNotNull(handler.handlePosition(position));

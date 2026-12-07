@@ -222,11 +222,8 @@ public final class Keys {
             "filter.zero", Boolean.class);
 
     /**
-     * Filter duplicate records (duplicates are detected by time value).
+     * Filter recent duplicate positions with matching original payloads.
      */
-    public static final ConfigKey FILTER_REPLAY = new ConfigKey(
-            "filter.replay", Boolean.class);
-
     public static final ConfigKey FILTER_DUPLICATE = new ConfigKey(
             "filter.duplicate", Boolean.class);
 
