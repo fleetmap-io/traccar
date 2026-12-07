@@ -21,12 +21,15 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.traccar.Context;
+import org.traccar.DetachedPipeline;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
 import org.traccar.database.IdentityManager;
 import org.traccar.database.StatisticsManager;
 import org.traccar.geocoder.Geocoder;
 import org.traccar.model.Position;
+
+import java.util.function.Consumer;
 
 @ChannelHandler.Sharable
 public class GeocoderHandler extends ChannelInboundHandlerAdapter {
@@ -39,9 +42,17 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
     private final boolean ignorePositions;
     private final boolean processInvalidPositions;
     private final int geocoderReuseDistance;
+    private final Consumer<Position> detached;
 
     public GeocoderHandler(
             Config config, Geocoder geocoder, IdentityManager identityManager, StatisticsManager statisticsManager) {
+        this(config, geocoder, identityManager, statisticsManager, DetachedPipeline::process);
+    }
+
+    GeocoderHandler(
+            Config config, Geocoder geocoder, IdentityManager identityManager, StatisticsManager statisticsManager,
+            Consumer<Position> detached) {
+        this.detached = detached;
         this.geocoder = geocoder;
         this.identityManager = identityManager;
         this.statisticsManager = statisticsManager;
@@ -80,20 +91,15 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     @Override
                     public void onSuccess(String address) {
                         long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
-                        if (ctx.pipeline().toMap().isEmpty()) {
-                            // ERROR so it shows with logger.level=severe (WARN is filtered out).
-                            LOGGER.error("empty pipeline on {} {} {} ms: {}",
-                                    position.getProtocol(), position.getDeviceId(), position.getFixTime(), geocodingTime);
-                        }
                         position.setAddress(address);
-                        ctx.fireChannelRead(position);
+                        forward(ctx, position, geocodingTime);
                     }
 
                     @Override
                     public void onFailure(Throwable e) {
                         long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
                         LOGGER.warn("Geocoding failed after {} ms: {}", geocodingTime, e.toString());
-                        ctx.fireChannelRead(position);
+                        forward(ctx, position, geocodingTime);
                         if (position.getAttributes().containsKey("source")
                                 && position.getAttributes().get("source").equals("import")) {
                             LOGGER.warn("onFailure {} {} {}",
@@ -106,6 +112,30 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
             }
         } else {
             ctx.fireChannelRead(message);
+        }
+    }
+
+    /**
+     * Sends the geocoded position on. The geocoder answers on another thread, and by then the connection may be
+     * closed and its handlers removed; the position is then finished outside the connection, not dropped.
+     */
+    private void forward(ChannelHandlerContext ctx, Position position, long geocodingTime) {
+        if (ctx.executor().inEventLoop()) {
+            forwardInEventLoop(ctx, position, geocodingTime);
+        } else {
+            // decided in the event loop, where the handlers cannot be removed in between
+            ctx.executor().execute(() -> forwardInEventLoop(ctx, position, geocodingTime));
+        }
+    }
+
+    private void forwardInEventLoop(ChannelHandlerContext ctx, Position position, long geocodingTime) {
+        if (ctx.isRemoved()) {
+            // ERROR so it shows with logger.level=severe (WARN is filtered out).
+            LOGGER.error("empty pipeline on {} {} {} ms: {}",
+                    position.getProtocol(), position.getDeviceId(), position.getFixTime(), geocodingTime);
+            detached.accept(position);
+        } else {
+            ctx.fireChannelRead(position);
         }
     }
 
