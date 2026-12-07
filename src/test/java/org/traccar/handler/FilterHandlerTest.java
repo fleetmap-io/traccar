@@ -82,16 +82,31 @@ public class FilterHandlerTest extends BaseTest {
         FilterHandler handler = new FilterHandler(config);
         Date fixTime = new Date(1000);
         Position first = createPosition(1, fixTime, true, 10, 10, 10, 10, 10);
+        first.set(Position.KEY_ORIGINAL, "aabb");
         first.set(Position.KEY_DISTANCE, 100.0);
         assertNotNull(handler.handlePosition(first));
         assertNotNull(handler.handlePosition(createPosition(1, new Date(2000), true, 10, 10, 10, 10, 10)));
 
         Position replay = createPosition(1, fixTime, true, 10, 10, 10, 10, 10);
+        replay.set(Position.KEY_ORIGINAL, "aabb");
         replay.set(Position.KEY_DISTANCE, 200.0);
         assertNull(handler.handlePosition(replay));
 
+        replay.set(Position.KEY_ORIGINAL, "aacc");
+        assertNotNull(handler.handlePosition(replay));
+        replay.set(Position.KEY_ORIGINAL, "aabb");
         replay.set(Position.KEY_ALARM, Position.ALARM_GENERAL);
         assertNotNull(handler.handlePosition(replay));
+    }
+
+    @Test
+    public void testReplayWithoutRawPayload() {
+        Config config = new Config();
+        config.setString(Keys.FILTER_REPLAY, "true");
+        FilterHandler handler = new FilterHandler(config);
+        Position position = createPosition(1, new Date(1000), true, 10, 10, 10, 10, 10);
+        assertNotNull(handler.handlePosition(position));
+        assertNotNull(handler.handlePosition(position));
     }
 
     @Test

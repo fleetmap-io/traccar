@@ -217,6 +217,11 @@ public class FilterHandler extends BaseDataHandler {
     }
 
     private boolean filterReplay(Position position) {
+        String raw = position.getString(Position.KEY_ORIGINAL);
+        if (raw == null || raw.isEmpty()) {
+            return false;
+        }
+        // Keep the original payload in the key: a decoded match alone is insufficient.
         Map<String, Object> attributes = new HashMap<>(position.getAttributes());
         // DistanceHandler calculates these from the previous position, which can change between replays.
         attributes.remove(Position.KEY_DISTANCE);
