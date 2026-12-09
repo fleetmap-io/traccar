@@ -156,6 +156,9 @@ public class MainModule extends AbstractModule {
             String key = config.getString(Keys.GEOCODER_KEY);
             String language = config.getString(Keys.GEOCODER_LANGUAGE);
             String formatString = config.getString(Keys.GEOCODER_FORMAT);
+            if (formatString == null && ("mapbox".equals(type) || "custom".equals(type))) {
+                formatString = "%f";
+            }
             AddressFormat addressFormat = formatString != null ? new AddressFormat(formatString) : new AddressFormat();
 
             int cacheSize = config.getInteger(Keys.GEOCODER_CACHE_SIZE);

@@ -50,7 +50,12 @@ public class FallbackGeocoder implements Geocoder {
             return null;
         }
 
-        String address = primary.getAddress(latitude, longitude, null);
+        String address;
+        try {
+            address = primary.getAddress(latitude, longitude, null);
+        } catch (RuntimeException e) {
+            return fallback.getAddress(latitude, longitude, null);
+        }
         if (!hasAddress(address)) {
             return fallback.getAddress(latitude, longitude, null);
         }

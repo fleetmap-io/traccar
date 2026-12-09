@@ -2,6 +2,9 @@ package org.traccar.geocoder;
 
 import org.junit.Test;
 
+import javax.ws.rs.ProcessingException;
+import javax.ws.rs.ServerErrorException;
+
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
@@ -61,6 +64,33 @@ public class FallbackGeocoderTest {
         });
 
         assertEquals("Road, City, Country", result.get());
+    }
+
+    @Test
+    public void testFallbackForSynchronousRequestFailures() {
+        RuntimeException[] failures = {
+            new ProcessingException("Connection failed"),
+            new ServerErrorException(503),
+            new StringIndexOutOfBoundsException("Empty custom response")
+        };
+        for (RuntimeException failure : failures) {
+            Geocoder primary = (latitude, longitude, callback) -> {
+                throw failure;
+            };
+            Geocoder geocoder = new FallbackGeocoder(primary, new StubGeocoder("Fallback address"));
+            assertEquals("Fallback address", geocoder.getAddress(1, 2, null));
+        }
+    }
+
+    @Test
+    public void testFallbackFailureIsPropagated() {
+        RuntimeException failure = new ProcessingException("Fallback failed");
+        Geocoder fallback = (latitude, longitude, callback) -> {
+            throw failure;
+        };
+        Geocoder geocoder = new FallbackGeocoder(new StubGeocoder(null), fallback);
+        org.junit.Assert.assertSame(failure, org.junit.Assert.assertThrows(
+                ProcessingException.class, () -> geocoder.getAddress(1, 2, null)));
     }
 
 }
