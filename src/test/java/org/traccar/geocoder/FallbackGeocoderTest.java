@@ -29,7 +29,7 @@ public class FallbackGeocoderTest {
     @Test
     public void testFallbackForEmptyAddress() {
         Geocoder geocoder = new FallbackGeocoder(
-                new StubGeocoder(""), new StubGeocoder("Road, City, Country"));
+                new StubGeocoder(", ,"), new StubGeocoder("Road, City, Country"));
 
         assertEquals("Road, City, Country", geocoder.getAddress(1, 2, null));
     }
@@ -45,7 +45,7 @@ public class FallbackGeocoderTest {
     @Test
     public void testAsyncFallbackForEmptyAddress() {
         Geocoder geocoder = new FallbackGeocoder(
-                new StubGeocoder(""), new StubGeocoder("Road, City, Country"));
+                new StubGeocoder(", ,"), new StubGeocoder("Road, City, Country"));
         AtomicReference<String> result = new AtomicReference<>();
 
         geocoder.getAddress(1, 2, new Geocoder.ReverseGeocoderCallback() {
