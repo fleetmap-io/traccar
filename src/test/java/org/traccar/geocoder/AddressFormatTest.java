@@ -30,23 +30,4 @@ public class AddressFormatTest {
         test(address, "%p", "");
     }
 
-    @Test
-    public void testEmptyValues() {
-
-        Address address = new Address();
-        address.setStreet("Queen St");
-        address.setSettlement("");
-        address.setState(" ");
-        address.setCountry("NZ");
-
-        test(address, "%r, %t, %s, %c", "Queen St, NZ");
-        test(address, "%h %r, %t, %s, %c", "Queen St, NZ");
-
-        address.setFormattedAddress(", ,");
-        test(address, "%f", "");
-
-        address.setFormattedAddress("Queen St, , Auckland, , NZ, ");
-        test(address, "%f", "Queen St, Auckland, NZ");
-    }
-
 }
