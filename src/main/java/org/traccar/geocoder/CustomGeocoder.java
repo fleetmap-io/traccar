@@ -24,9 +24,11 @@ import javax.ws.rs.ClientErrorException;
 import javax.ws.rs.client.Invocation;
 import javax.ws.rs.client.InvocationCallback;
 import java.util.AbstractMap;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public  class CustomGeocoder implements Geocoder {
 
@@ -55,12 +57,18 @@ public  class CustomGeocoder implements Geocoder {
         return null;
     }
 
+    static String formatAddress(String address) {
+        return Arrays.stream(address.split(";"))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .collect(Collectors.joining(", "));
+    }
+
     private String handleResponse(
             double latitude, double longitude, String json, ReverseGeocoderCallback callback) {
 
         if (json != null) {
-            String formattedAddress = json.replace(";;", ";").replace(";", ", ");
-            formattedAddress = formattedAddress.substring(0, formattedAddress.length()-1);
+            String formattedAddress = formatAddress(json);
             if (cache != null) {
                 cache.put(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude), formattedAddress);
             }

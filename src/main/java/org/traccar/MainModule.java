@@ -34,6 +34,7 @@ import org.traccar.geocoder.BanGeocoder;
 import org.traccar.geocoder.BingMapsGeocoder;
 import org.traccar.geocoder.CustomGeocoder;
 import org.traccar.geocoder.FactualGeocoder;
+import org.traccar.geocoder.FallbackGeocoder;
 import org.traccar.geocoder.GeocodeFarmGeocoder;
 import org.traccar.geocoder.GeocodeXyzGeocoder;
 import org.traccar.geocoder.Geocoder;
@@ -41,6 +42,7 @@ import org.traccar.geocoder.GisgraphyGeocoder;
 import org.traccar.geocoder.GoogleGeocoder;
 import org.traccar.geocoder.HereGeocoder;
 import org.traccar.geocoder.MapQuestGeocoder;
+import org.traccar.geocoder.MapboxGeocoder;
 import org.traccar.geocoder.MapmyIndiaGeocoder;
 import org.traccar.geocoder.NominatimGeocoder;
 import org.traccar.geocoder.OpenCageGeocoder;
@@ -184,8 +186,15 @@ public class MainModule extends AbstractModule {
                     return new TomTomGeocoder(url, key, cacheSize, addressFormat);
                 case "positionstack":
                     return new PositionStackGeocoder(key, cacheSize, addressFormat);
+                case "mapbox":
+                    return new MapboxGeocoder(key, language, cacheSize, addressFormat);
                 case "custom":
-                    return new CustomGeocoder(url, cacheSize);
+                    Geocoder custom = new CustomGeocoder(url, cacheSize);
+                    if (key != null) {
+                        return new FallbackGeocoder(
+                                custom, new MapboxGeocoder(key, language, cacheSize, addressFormat));
+                    }
+                    return custom;
                 default:
                     return new GoogleGeocoder(key, language, cacheSize, addressFormat);
             }

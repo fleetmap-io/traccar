@@ -46,7 +46,7 @@ public class AddressFormat extends Format {
     }
 
     private static String replace(String s, String key, String value) {
-        if (value != null) {
+        if (value != null && !value.isBlank()) {
             s = s.replace(key, value);
         } else {
             s = s.replaceAll("[, ]*" + key, "");
@@ -69,7 +69,8 @@ public class AddressFormat extends Format {
         result = replace(result, "%h", address.getHouse());
         result = replace(result, "%f", address.getFormattedAddress());
 
-        result = result.replaceAll("^[, ]*", "");
+        result = result.replaceAll(",\\s*(?=,)", "");
+        result = result.replaceAll("^[,\\s]+|[,\\s]+$", "");
 
         return stringBuffer.append(result);
     }
