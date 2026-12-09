@@ -25,6 +25,7 @@ jobs:
         echo "Environment=FORWARD_URL=${{ vars.FORWARD_URL }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_TYPE=${{ vars.GEOCODER_TYPE }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_URL=${{ vars.GEOCODER_URL }}" >> ./setup/traccar.service
+        echo "Environment=GEOCODER_KEY=${{ secrets.MAPBOX_TOKEN }}" >> ./setup/traccar.service
         echo "Environment=REDIS_HOST=${{ vars.REDIS_HOST }}" >> ./setup/traccar.service
         echo "Environment=LOGGER_CONSOLE=false" >> ./setup/traccar.service
         echo "Environment=WEB_PORT=80" >> ./setup/traccar.service
