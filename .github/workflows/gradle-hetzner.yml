@@ -71,6 +71,7 @@ jobs:
         echo "Environment=FORWARD_AMQP_SQS_POSITIONS_URL=${{ vars.FORWARD_AMQP_SQS_POSITIONS_URL }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_TYPE=${{ vars.GEOCODER_TYPE }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_URL=${{ vars.GEOCODER_URL }}" >> ./setup/traccar.service
+        echo "Environment=GEOCODER_KEY=${{ secrets.MAPBOX_TOKEN }}" >> ./setup/traccar.service
         echo "Environment=REDIS_HOST=${{ vars.REDIS_HOST }}" >> ./setup/traccar.service
         echo "Environment=AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}" >> ./setup/traccar.service
         echo "Environment=AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}" >> ./setup/traccar.service
