@@ -1,6 +1,9 @@
 package org.traccar.database;
 
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.Test;
+import org.traccar.BaseTest;
+import org.traccar.config.Config;
 import org.traccar.model.Attribute;
 import org.traccar.model.Device;
 import org.traccar.model.Driver;
@@ -8,13 +11,50 @@ import org.traccar.model.Geofence;
 import org.traccar.model.Group;
 import org.traccar.model.ManagedUser;
 import org.traccar.model.Position;
+import org.traccar.model.Statistics;
 import org.traccar.model.User;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.Date;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class DataManagerTest {
+public class DataManagerTest extends BaseTest {
+
+    @Test
+    public void insertStatisticsWithDeploymentSchema() throws Exception {
+        Config config = new Config("traccar.xml", false);
+        config.setString("database.driver", "org.h2.Driver");
+        config.setString("database.url", "jdbc:h2:mem:statistics;DB_CLOSE_DELAY=-1");
+        config.setString("database.user", "sa");
+        config.setString("database.password", "");
+
+        DataManager manager = new DataManager(config);
+        try (HikariDataSource dataSource = (HikariDataSource) manager.getDataSource();
+                Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE tc_statistics (id INT AUTO_INCREMENT PRIMARY KEY, captureTime TIMESTAMP, "
+                    + "activeUsers INT, activeDevices INT, requests INT, messagesReceived INT, messagesStored INT, "
+                    + "mailSent INT, smsSent INT, geocoderRequests INT, geolocationRequests INT, attributes VARCHAR)");
+
+            Statistics statistics = new Statistics();
+            statistics.setCaptureTime(new Date());
+            statistics.setGeocoderRequests(123);
+            statistics.setProtocols(Map.of("test", 1));
+            manager.addObject(statistics);
+
+            try (ResultSet result = statement.executeQuery("SELECT geocoderRequests FROM tc_statistics")) {
+                assertTrue(result.next());
+                assertEquals(123, result.getInt(1));
+                assertFalse(result.next());
+            }
+        }
+    }
 
     @Test
     public void constructObjectQuery() {

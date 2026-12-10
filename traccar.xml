@@ -39,6 +39,15 @@
   <entry key='database.registerUnknown'>false</entry>
   <entry key='database.saveOriginal'>true</entry>
 
+  <entry key='database.insertStatistics'>
+    INSERT INTO tc_statistics
+      (captureTime, activeUsers, activeDevices, requests, messagesReceived, messagesStored,
+       mailSent, smsSent, geocoderRequests, geolocationRequests, attributes)
+    VALUES
+      (:captureTime, :activeUsers, :activeDevices, :requests, :messagesReceived, :messagesStored,
+       :mailSent, :smsSent, :geocoderRequests, :geolocationRequests, :attributes)
+  </entry>
+
   <entry key='database.selectLatestPositions'>
     SELECT * FROM tc_positions_last
   </entry>
