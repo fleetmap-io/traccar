@@ -60,6 +60,12 @@ public class StatisticsManager {
     private int smsSent;
     private int geocoderRequests;
     private int geolocationRequests;
+    private long geocoderProviderRequests;
+    private long geocoderCacheHits;
+    private long geocoderAddressReuses;
+    private long totalGeocoderProviderRequests;
+    private long totalGeocoderCacheHits;
+    private long totalGeocoderAddressReuses;
 
     @Inject
     public StatisticsManager(Config config, DataManager dataManager, Client client, ObjectMapper objectMapper) {
@@ -85,6 +91,9 @@ public class StatisticsManager {
                 statistics.setSmsSent(smsSent);
                 statistics.setGeocoderRequests(geocoderRequests);
                 statistics.setGeolocationRequests(geolocationRequests);
+                statistics.set("geocoderProviderRequests", geocoderProviderRequests);
+                statistics.set("geocoderCacheHits", geocoderCacheHits);
+                statistics.set("geocoderAddressReuses", geocoderAddressReuses);
                 if (!deviceProtocols.isEmpty()) {
                     Map<String, Integer> protocols = new HashMap<>();
                     for (String protocol : deviceProtocols.values()) {
@@ -102,6 +111,9 @@ public class StatisticsManager {
                 smsSent = 0;
                 geocoderRequests = 0;
                 geolocationRequests = 0;
+                geocoderProviderRequests = 0;
+                geocoderCacheHits = 0;
+                geocoderAddressReuses = 0;
             }
 
             try {
@@ -173,6 +185,36 @@ public class StatisticsManager {
     public synchronized void registerGeocoderRequest() {
         checkSplit();
         geocoderRequests += 1;
+    }
+
+    public synchronized void registerGeocoderProviderRequest() {
+        checkSplit();
+        geocoderProviderRequests += 1;
+        totalGeocoderProviderRequests += 1;
+    }
+
+    public synchronized void registerGeocoderCacheHit() {
+        checkSplit();
+        geocoderCacheHits += 1;
+        totalGeocoderCacheHits += 1;
+    }
+
+    public synchronized void registerGeocoderAddressReuse() {
+        checkSplit();
+        geocoderAddressReuses += 1;
+        totalGeocoderAddressReuses += 1;
+    }
+
+    public synchronized long getGeocoderProviderRequests() {
+        return totalGeocoderProviderRequests;
+    }
+
+    public synchronized long getGeocoderCacheHits() {
+        return totalGeocoderCacheHits;
+    }
+
+    public synchronized long getGeocoderAddressReuses() {
+        return totalGeocoderAddressReuses;
     }
 
     public synchronized void registerGeolocationRequest() {

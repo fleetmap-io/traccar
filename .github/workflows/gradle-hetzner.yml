@@ -17,6 +17,7 @@ jobs:
         REMOTE_HOST: ${{ vars.REMOTE_HOST }}
         REMOTE_USER: ${{ secrets.REMOTE_USER }}
         TARGET: "/root"
+        SCRIPT_AFTER_REQUIRED: "true"
         SCRIPT_AFTER: |
           cd cloudwatch
           wget https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
@@ -35,7 +36,8 @@ jobs:
           aws_secret_access_key = ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           EOF
           sudo systemctl enable amazon-cloudwatch-agent
-          sudo systemctl start amazon-cloudwatch-agent          
+          sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+            -a fetch-config -m onPremise -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json -s || exit 1
           sudo systemctl status amazon-cloudwatch-agent
           
           echo "*/5 * * * * /bin/bash /opt/aws/amazon-cloudwatch-agent/etc/send_metrics.sh >> /var/log/send_metrics.log 2>&1" > /etc/cron.d/send_metrics_task

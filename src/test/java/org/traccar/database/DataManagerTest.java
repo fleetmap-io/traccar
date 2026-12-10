@@ -22,8 +22,10 @@ import org.traccar.model.User;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.lang.reflect.Field;
 import java.util.Date;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -62,6 +64,41 @@ public class DataManagerTest extends BaseTest {
                 assertEquals(123, result.getInt(1));
                 assertEquals(1, Context.getObjectMapper().readTree(result.getString(2)).get("test").asInt());
                 assertFalse(result.next());
+            }
+
+            StatisticsManager counters = new StatisticsManager(new Config(), manager, null, null);
+            counters.registerGeocoderProviderRequest();
+            counters.registerGeocoderCacheHit();
+            counters.registerGeocoderAddressReuse();
+
+            assertEquals(1L, counters.getGeocoderProviderRequests());
+            assertEquals(1L, counters.getGeocoderCacheHits());
+            assertEquals(1L, counters.getGeocoderAddressReuses());
+
+            Field lastUpdate = StatisticsManager.class.getDeclaredField("lastUpdate");
+            lastUpdate.setAccessible(true);
+            ((AtomicInteger) lastUpdate.get(counters)).set(-1);
+            counters.registerGeocoderCacheHit();
+
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT attributes FROM tc_statistics ORDER BY id DESC LIMIT 1")) {
+                assertTrue(result.next());
+                var attributes = Context.getObjectMapper().readTree(result.getString(1));
+                assertEquals(1, attributes.get("geocoderProviderRequests").asInt());
+                assertEquals(1, attributes.get("geocoderCacheHits").asInt());
+                assertEquals(1, attributes.get("geocoderAddressReuses").asInt());
+            }
+            assertEquals(2L, counters.getGeocoderCacheHits());
+
+            ((AtomicInteger) lastUpdate.get(counters)).set(-1);
+            counters.registerGeocoderProviderRequest();
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT attributes FROM tc_statistics ORDER BY id DESC LIMIT 1")) {
+                assertTrue(result.next());
+                var attributes = Context.getObjectMapper().readTree(result.getString(1));
+                assertEquals(0, attributes.get("geocoderProviderRequests").asInt());
+                assertEquals(1, attributes.get("geocoderCacheHits").asInt());
+                assertEquals(0, attributes.get("geocoderAddressReuses").asInt());
             }
         }
     }

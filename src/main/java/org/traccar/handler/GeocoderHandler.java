@@ -75,6 +75,9 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     Position lastPosition = identityManager.getLastPosition(position.getDeviceId());
                     if (lastPosition != null && lastPosition.getAddress() != null
                             && position.getDouble(Position.KEY_DISTANCE) <= geocoderReuseDistance) {
+                        if (statisticsManager != null) {
+                            statisticsManager.registerGeocoderAddressReuse();
+                        }
                         position.setAddress(lastPosition.getAddress());
                         ctx.fireChannelRead(position);
                         return;

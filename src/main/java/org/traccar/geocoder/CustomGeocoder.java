@@ -18,6 +18,7 @@ package org.traccar.geocoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.traccar.Context;
+import org.traccar.database.StatisticsManager;
 
 import javax.json.JsonObject;
 import javax.ws.rs.ClientErrorException;
@@ -27,17 +28,24 @@ import java.util.AbstractMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public  class CustomGeocoder implements Geocoder {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CustomGeocoder.class);
 
     private final String url;
+    private final Supplier<StatisticsManager> statisticsManager;
 
     private Map<Map.Entry<Double, Double>, String> cache;
 
     public CustomGeocoder(String url, int cacheSize) {
+        this(url, cacheSize, Geocoder::getStatisticsManager);
+    }
+
+    CustomGeocoder(String url, int cacheSize, Supplier<StatisticsManager> statisticsManager) {
         this.url = url;
+        this.statisticsManager = statisticsManager;
         if (cacheSize > 0) {
             this.cache = Collections.synchronizedMap(new LinkedHashMap<Map.Entry<Double, Double>, String>() {
                 @Override
@@ -86,6 +94,10 @@ public  class CustomGeocoder implements Geocoder {
         if (cache != null) {
             String cachedAddress = cache.get(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude));
             if (cachedAddress != null) {
+                StatisticsManager statistics = statisticsManager.get();
+                if (statistics != null) {
+                    statistics.registerGeocoderCacheHit();
+                }
                 if (callback != null) {
                     callback.onSuccess(cachedAddress);
                 }
@@ -94,6 +106,11 @@ public  class CustomGeocoder implements Geocoder {
         }
 
         Invocation.Builder request = Context.getClient().target(String.format(url, latitude, longitude)).request();
+
+        StatisticsManager statistics = statisticsManager.get();
+        if (statistics != null) {
+            statistics.registerGeocoderProviderRequest();
+        }
 
         if (callback != null) {
             request.async().get(new InvocationCallback<String>() {

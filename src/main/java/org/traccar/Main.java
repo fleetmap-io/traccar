@@ -20,12 +20,16 @@ import com.google.inject.Injector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.traccar.api.HealthCheckService;
+import org.traccar.database.GeocoderStatsdReporter;
+import org.traccar.database.StatisticsManager;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.OperatingSystemMXBean;
 import java.lang.management.RuntimeMXBean;
+import java.net.InetSocketAddress;
 import java.nio.charset.Charset;
 import java.sql.SQLException;
 import java.util.Timer;
@@ -48,6 +52,22 @@ public final class Main {
 
     public static void initInjector() {
         injector = Guice.createInjector(new MainModule());
+    }
+
+    private static GeocoderStatsdReporter startGeocoderMetrics() {
+        if (!Context.getConfig().getBoolean("metrics.statsd.enable")) {
+            return null;
+        }
+        try {
+            GeocoderStatsdReporter reporter = new GeocoderStatsdReporter(
+                    injector.getInstance(StatisticsManager.class),
+                    new InetSocketAddress("127.0.0.1", 8125));
+            reporter.start();
+            return reporter;
+        } catch (IOException e) {
+            LOGGER.error("Failed to start geocoder StatsD reporter", e);
+            return null;
+        }
     }
 
     private Main() {
@@ -142,6 +162,7 @@ public final class Main {
         try {
             Context.init(configFile);
             initInjector();
+            GeocoderStatsdReporter geocoderMetrics = startGeocoderMetrics();
             logSystemInfo();
             LOGGER.error("Version: " + Main.class.getPackage().getImplementationVersion());
             LOGGER.error("Starting server...");
@@ -166,6 +187,9 @@ public final class Main {
                     Context.getWebServer().stop();
                 }
                 Context.getServerManager().stop();
+                if (geocoderMetrics != null) {
+                    geocoderMetrics.close();
+                }
             }));
         } catch (Exception e) {
             LOGGER.error("Main method error", e);
