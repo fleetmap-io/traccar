@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.netty.channel.ChannelHandler;
 import org.apache.commons.jexl2.JexlEngine;
@@ -45,12 +46,17 @@ public class ComputedAttributesHandler extends BaseDataHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ComputedAttributesHandler.class);
 
+    private static final long ERROR_LOG_INTERVAL = 3_600_000;
+
     private final IdentityManager identityManager;
     private final AttributesManager attributesManager;
 
     private final JexlEngine engine;
 
     private final boolean includeDeviceAttributes;
+
+    /** Per device and attribute: when its error was last logged and how many were skipped since. */
+    private final Map<String, long[]> errorLog = new ConcurrentHashMap<>();
 
     public ComputedAttributesHandler(
             Config config, IdentityManager identityManager, AttributesManager attributesManager) {
@@ -104,19 +110,18 @@ public class ComputedAttributesHandler extends BaseDataHandler {
 
     @Override
     protected Position handlePosition(Position position) {
-        Collection<Attribute> attributes = attributesManager.getItems(
-                attributesManager.getAllDeviceItems(position.getDeviceId()));
+        applyAttributes(attributesManager.getItems(
+                attributesManager.getAllDeviceItems(position.getDeviceId())), position);
+        return position;
+    }
+
+    /** Computes the attributes in order; one that fails is left out, the others and the position go on. */
+    void applyAttributes(Collection<Attribute> attributes, Position position) {
         for (Attribute attribute : attributes) {
             if (attribute.getAttribute() != null) {
-                Object result = null;
                 try {
-                    result = computeAttribute(attribute, position);
-                } catch (JexlException error) {
-                    LOGGER.warn("Attribute computation error on deviceId {} {}", position.getDeviceId(),
-                            error.getMessage());
-                }
-                if (result != null) {
-                    try {
+                    Object result = computeAttribute(attribute, position);
+                    if (result != null) {
                         switch (attribute.getType()) {
                             case "number":
                                 Number numberValue = (Number) result;
@@ -129,13 +134,43 @@ public class ComputedAttributesHandler extends BaseDataHandler {
                             default:
                                 position.getAttributes().put(attribute.getAttribute(), result.toString());
                         }
-                    } catch (ClassCastException error) {
-                        LOGGER.warn("Attribute cast error", error);
                     }
+                } catch (RuntimeException error) {
+                    // JexlException, but also e.g. NumberFormatException comparing a number with a non numeric
+                    // device attribute ("true", "26,20") or ClassCastException on the result: before, those left
+                    // the pipeline and the position was lost
+                    logError(position.getDeviceId(), attribute, error);
                 }
             }
         }
-        return position;
+    }
+
+    /**
+     * The same attribute usually fails on every position of a device (e.g. a strict expression using a value the
+     * device never sends), so each device and attribute is logged at most once per interval, with the count.
+     */
+    private void logError(long deviceId, Attribute attribute, RuntimeException error) {
+        Long skipped = countOrLog(deviceId + ":" + attribute.getId(), System.currentTimeMillis());
+        if (skipped != null) {
+            String message = error instanceof JexlException ? error.getMessage() : error.toString();
+            LOGGER.error("Attribute computation error on deviceId {} attribute {} ({} more in the last hour): {}",
+                    deviceId, attribute.getId(), skipped, message);
+        }
+    }
+
+    /** Null when this error is not to be logged now, else how many were skipped since it was last logged. */
+    Long countOrLog(String key, long now) {
+        long[] entry = errorLog.computeIfAbsent(key, k -> new long[] {Long.MIN_VALUE, 0});
+        synchronized (entry) {
+            if (entry[0] != Long.MIN_VALUE && now - entry[0] < ERROR_LOG_INTERVAL) {
+                entry[1]++;
+                return null;
+            }
+            long skipped = entry[1];
+            entry[0] = now;
+            entry[1] = 0;
+            return skipped;
+        }
     }
 
 }
