@@ -1,5 +1,7 @@
 package org.traccar.handler;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 
 import org.junit.Test;
@@ -9,6 +11,8 @@ import org.traccar.model.Position;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.fail;
 
 public class ComputedAttributesTest {
 
@@ -69,30 +73,75 @@ public class ComputedAttributesTest {
 
     }
 
+    private static Attribute attribute(long id, String name, String type, String expression) {
+        Attribute attribute = new Attribute();
+        attribute.setId(id);
+        attribute.setAttribute(name);
+        attribute.setType(type);
+        attribute.setExpression(expression);
+        return attribute;
+    }
+
     @Test
     public void testNonNumericDeviceAttributeDoesNotDropPosition() {
+
+        ComputedAttributesHandler handler = new ComputedAttributesHandler(new Config(), null, null);
+        Attribute ignition = attribute(84, "ignition", "boolean", "power > ignitionVoltage");
+
+        // values found in device attributes; neither is a number, so the comparison throws
+        for (String ignitionVoltage : Arrays.asList("true", "26,20")) {
+            Position position = new Position();
+            position.set("power", 27.5);
+            position.set("ignitionVoltage", ignitionVoltage);
+
+            try {
+                handler.computeAttribute(ignition, position);
+                fail("expected the comparison to fail for " + ignitionVoltage);
+            } catch (NumberFormatException expected) {
+                // not a JexlException: this is what used to escape the handler and drop the position
+            }
+
+            handler.applyAttributes(Collections.singletonList(ignition), position);
+            assertFalse(position.getAttributes().containsKey("ignition"));
+            assertEquals(27.5, position.getDouble("power"), 0.001);
+        }
+
+    }
+
+    @Test
+    public void testAttributesAfterAnErrorAreStillComputed() {
 
         ComputedAttributesHandler handler = new ComputedAttributesHandler(new Config(), null, null);
 
         Position position = new Position();
         position.set("power", 27.5);
-        position.set("ignitionVoltage", "true"); // as some devices have it in their attributes
+        position.set("ignitionVoltage", "26,20");
+        position.set("adc1", 128);
 
-        Attribute attribute = new Attribute();
-        attribute.setAttribute("ignition");
-        attribute.setType("boolean");
-        attribute.setExpression("power > ignitionVoltage");
+        handler.applyAttributes(Arrays.asList(
+                attribute(1, "ignition", "boolean", "power > ignitionVoltage"), // NumberFormatException
+                attribute(2, "missing", "number", "notSent * 2"), // JexlException: strict, undefined variable
+                attribute(3, "badCast", "number", "\"text\""), // ClassCastException converting the result
+                attribute(4, "adc2", "number", "adc1 * 2")), position);
 
-        try {
-            handler.computeAttribute(attribute, position);
-            throw new AssertionError("expected the comparison to fail");
-        } catch (NumberFormatException expected) {
-            // not a JexlException: this is what used to escape the handler
-        }
-
-        handler.applyAttribute(attribute, position);
         assertFalse(position.getAttributes().containsKey("ignition"));
-        assertEquals(27.5, position.getDouble("power"), 0.001);
+        assertFalse(position.getAttributes().containsKey("missing"));
+        assertFalse(position.getAttributes().containsKey("badCast"));
+        assertEquals(256, position.getInteger("adc2"));
+
+    }
+
+    @Test
+    public void testErrorsAreLoggedOncePerHourPerDeviceAndAttribute() {
+
+        ComputedAttributesHandler handler = new ComputedAttributesHandler(new Config(), null, null);
+        long now = 1_000_000_000L;
+
+        assertEquals(Long.valueOf(0), handler.countOrLog("1:84", now));
+        assertNull(handler.countOrLog("1:84", now + 1000));
+        assertNull(handler.countOrLog("1:84", now + 2000));
+        assertEquals(Long.valueOf(0), handler.countOrLog("2:84", now + 2000)); // another device
+        assertEquals(Long.valueOf(2), handler.countOrLog("1:84", now + 3_600_000));
 
     }
 
