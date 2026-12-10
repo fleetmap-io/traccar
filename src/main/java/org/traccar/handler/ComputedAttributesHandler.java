@@ -107,35 +107,45 @@ public class ComputedAttributesHandler extends BaseDataHandler {
         Collection<Attribute> attributes = attributesManager.getItems(
                 attributesManager.getAllDeviceItems(position.getDeviceId()));
         for (Attribute attribute : attributes) {
-            if (attribute.getAttribute() != null) {
-                Object result = null;
+            applyAttribute(attribute, position);
+        }
+        return position;
+    }
+
+    /** Computes one attribute into the position; an error leaves the attribute out but never drops the position. */
+    void applyAttribute(Attribute attribute, Position position) {
+        if (attribute.getAttribute() != null) {
+            Object result = null;
+            try {
+                result = computeAttribute(attribute, position);
+            } catch (JexlException error) {
+                LOGGER.warn("Attribute computation error on deviceId {} {}", position.getDeviceId(),
+                        error.getMessage());
+            } catch (RuntimeException error) {
+                // e.g. NumberFormatException comparing a number with a non numeric device attribute ("true");
+                // without this catch the exception left the pipeline and the position was lost
+                LOGGER.error("Attribute computation error on deviceId {} attribute {}: {}",
+                        position.getDeviceId(), attribute.getId(), error.toString());
+            }
+            if (result != null) {
                 try {
-                    result = computeAttribute(attribute, position);
-                } catch (JexlException error) {
-                    LOGGER.warn("Attribute computation error on deviceId {} {}", position.getDeviceId(),
-                            error.getMessage());
-                }
-                if (result != null) {
-                    try {
-                        switch (attribute.getType()) {
-                            case "number":
-                                Number numberValue = (Number) result;
-                                position.getAttributes().put(attribute.getAttribute(), numberValue);
-                                break;
-                            case "boolean":
-                                Boolean booleanValue = (Boolean) result;
-                                position.getAttributes().put(attribute.getAttribute(), booleanValue);
-                                break;
-                            default:
-                                position.getAttributes().put(attribute.getAttribute(), result.toString());
-                        }
-                    } catch (ClassCastException error) {
-                        LOGGER.warn("Attribute cast error", error);
+                    switch (attribute.getType()) {
+                        case "number":
+                            Number numberValue = (Number) result;
+                            position.getAttributes().put(attribute.getAttribute(), numberValue);
+                            break;
+                        case "boolean":
+                            Boolean booleanValue = (Boolean) result;
+                            position.getAttributes().put(attribute.getAttribute(), booleanValue);
+                            break;
+                        default:
+                            position.getAttributes().put(attribute.getAttribute(), result.toString());
                     }
+                } catch (ClassCastException error) {
+                    LOGGER.warn("Attribute cast error", error);
                 }
             }
         }
-        return position;
     }
 
 }

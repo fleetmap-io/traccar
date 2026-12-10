@@ -8,6 +8,7 @@ import org.traccar.model.Attribute;
 import org.traccar.model.Position;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 public class ComputedAttributesTest {
 
@@ -65,6 +66,33 @@ public class ComputedAttributesTest {
         attribute.setExpression("fixTime = \"2017-10-18 10:00:01\"");
         handler.computeAttribute(attribute, position);
         assertEquals(date, position.getFixTime());
+
+    }
+
+    @Test
+    public void testNonNumericDeviceAttributeDoesNotDropPosition() {
+
+        ComputedAttributesHandler handler = new ComputedAttributesHandler(new Config(), null, null);
+
+        Position position = new Position();
+        position.set("power", 27.5);
+        position.set("ignitionVoltage", "true"); // as some devices have it in their attributes
+
+        Attribute attribute = new Attribute();
+        attribute.setAttribute("ignition");
+        attribute.setType("boolean");
+        attribute.setExpression("power > ignitionVoltage");
+
+        try {
+            handler.computeAttribute(attribute, position);
+            throw new AssertionError("expected the comparison to fail");
+        } catch (NumberFormatException expected) {
+            // not a JexlException: this is what used to escape the handler
+        }
+
+        handler.applyAttribute(attribute, position);
+        assertFalse(position.getAttributes().containsKey("ignition"));
+        assertEquals(27.5, position.getDouble("power"), 0.001);
 
     }
 
