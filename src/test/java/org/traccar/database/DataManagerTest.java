@@ -1,8 +1,13 @@
 package org.traccar.database;
 
 import com.zaxxer.hikari.HikariDataSource;
+import liquibase.Contexts;
+import liquibase.Liquibase;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.FileSystemResourceAccessor;
 import org.junit.Test;
 import org.traccar.BaseTest;
+import org.traccar.Context;
 import org.traccar.config.Config;
 import org.traccar.model.Attribute;
 import org.traccar.model.Device;
@@ -27,7 +32,7 @@ import static org.junit.Assert.assertTrue;
 public class DataManagerTest extends BaseTest {
 
     @Test
-    public void insertStatisticsWithDeploymentSchema() throws Exception {
+    public void insertStatisticsAfterProtocolsMigration() throws Exception {
         Config config = new Config("traccar.xml", false);
         config.setString("database.driver", "org.h2.Driver");
         config.setString("database.url", "jdbc:h2:mem:statistics;DB_CLOSE_DELAY=-1");
@@ -42,15 +47,20 @@ public class DataManagerTest extends BaseTest {
                     + "activeUsers INT, activeDevices INT, requests INT, messagesReceived INT, messagesStored INT, "
                     + "mailSent INT, smsSent INT, geocoderRequests INT, geolocationRequests INT, attributes VARCHAR)");
 
+            Liquibase migration = new Liquibase("schema/changelog-4.10.xml",
+                    new FileSystemResourceAccessor(), new JdbcConnection(connection));
+            migration.update(new Contexts());
+
             Statistics statistics = new Statistics();
             statistics.setCaptureTime(new Date());
             statistics.setGeocoderRequests(123);
             statistics.setProtocols(Map.of("test", 1));
             manager.addObject(statistics);
 
-            try (ResultSet result = statement.executeQuery("SELECT geocoderRequests FROM tc_statistics")) {
+            try (ResultSet result = statement.executeQuery("SELECT geocoderRequests, protocols FROM tc_statistics")) {
                 assertTrue(result.next());
                 assertEquals(123, result.getInt(1));
+                assertEquals(1, Context.getObjectMapper().readTree(result.getString(2)).get("test").asInt());
                 assertFalse(result.next());
             }
         }
