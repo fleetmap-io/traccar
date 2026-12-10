@@ -31,6 +31,19 @@ Some of the available features include:
 
 Please read [build from source documentation](https://www.traccar.org/build/) on the official website.
 
+## Statistics database upgrade
+
+Before deploying this version to an existing database, check whether `tc_statistics.protocols` exists.
+If it is missing, apply the existing `schema/changelog-4.10.xml` migration, or run the following
+on the primary database:
+
+```sql
+ALTER TABLE tc_statistics ADD COLUMN protocols VARCHAR(4096) NULL;
+```
+
+Apply the change before starting the updated server. The column stores daily counts of active
+devices per protocol; the geocoder counter includes cache hits.
+
 ## Team
 
 - Anton Tananaev ([anton@traccar.org](mailto:anton@traccar.org))

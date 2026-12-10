@@ -107,7 +107,7 @@ public class StatisticsManager {
             try {
                 dataManager.addObject(statistics);
             } catch (SQLException e) {
-                LOGGER.warn("Error saving statistics", e);
+                LOGGER.error("Error saving statistics", e);
             }
 
             String url = config.getString(Keys.SERVER_STATISTICS);
