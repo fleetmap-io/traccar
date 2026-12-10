@@ -93,7 +93,12 @@ public class AmqpEventPublisher {
         String url = config.getString(Keys.EVENT_FORWARD_SQS_FALLBACK_URL);
         fallbackUrl = url == null || url.isEmpty() ? null : url;
         sqs = createSqsClient(config);
-        fallbackExecutor = Executors.newFixedThreadPool(4);
+        // daemon threads, like the publisher thread, so they never keep the JVM alive
+        fallbackExecutor = Executors.newFixedThreadPool(4, r -> {
+            Thread thread = new Thread(r, "amqp-event-sqs-fallback");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     private SqsClient createSqsClient(Config config) {
