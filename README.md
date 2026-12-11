@@ -67,10 +67,10 @@ addresses and fallback failures respectively, excluding cache hits. The former
 `geocoder_provider_failures` metric counted failures across both primary and fallback providers; the
 daily `geocoderProviderFailures` attribute retains that combined count.
 
-For the `custom` geocoder, `geocoder.fallbackUrl` configures the Pelias API base URL. The
-fallback calls its `/reverse` endpoint and uses the first result's label. Without a configured
-fallback URL, the custom geocoder has no fallback. The configured endpoint uses HTTP, so
-coordinates are sent without transport encryption.
+For the `custom` geocoder, `geocoder.fallbackUrl` configures the Pelias API base URL. The Hetzner
+deployment reads it from the GitHub Actions variable `GEOCODER_FALLBACK_URL`. The fallback calls
+its `/reverse` endpoint and uses the first result's label. Without a configured fallback URL, the
+custom geocoder has no fallback. An HTTP endpoint sends coordinates without transport encryption.
 
 
 ## Team
