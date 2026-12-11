@@ -9,6 +9,7 @@ import org.traccar.NetworkMessage;
 import org.traccar.config.Keys;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.JedisPoolConfig;
 import redis.clients.jedis.JedisPubSub;
 
 import java.net.URI;
@@ -60,7 +61,11 @@ public final class InosatCommands {
     }
 
     private InosatCommands(URI uri) {
-        pool = new JedisPool(uri);
+        // check each pooled connection before use: after Redis restarts or moves, idle connections are dead and the
+        // first refresh/delete on them would fail (commands published meanwhile missed, or a sent one not deleted)
+        JedisPoolConfig poolConfig = new JedisPoolConfig();
+        poolConfig.setTestOnBorrow(true);
+        pool = new JedisPool(poolConfig, uri);
         Thread subscriber = new Thread(() -> subscribe(uri), "inosat-commands-subscriber");
         subscriber.setDaemon(true);
         subscriber.start();

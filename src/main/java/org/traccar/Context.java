@@ -56,6 +56,7 @@ import org.traccar.model.Group;
 import org.traccar.model.Maintenance;
 import org.traccar.model.Notification;
 import org.traccar.model.User;
+import org.traccar.notification.AmqpEventForwarder;
 import org.traccar.notification.EventForwarder;
 import org.traccar.notification.JsonTypeEventForwarder;
 import org.traccar.notification.SqsEventForwarder;
@@ -359,7 +360,10 @@ public final class Context {
         scheduleManager = new ScheduleManager();
 
         if (config.getBoolean("event.forward.enable")) {
-            if ("sqs".equals(config.getString("event.forward.type"))) {
+            String eventForwardType = config.getString("event.forward.type");
+            if ("amqp".equals(eventForwardType)) {
+                eventForwarder = new AmqpEventForwarder();
+            } else if ("sqs".equals(eventForwardType)) {
                 eventForwarder = new SqsEventForwarder();
             } else {
                 eventForwarder = new JsonTypeEventForwarder();

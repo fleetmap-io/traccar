@@ -63,6 +63,7 @@ jobs:
         echo "Environment=EMAIL=${{ vars.EMAIL }}" >> ./setup/traccar.service
         echo "Environment=EVENT_FORWARD_TYPE=${{ vars.EVENT_FORWARD_TYPE }}" >> ./setup/traccar.service
         echo "Environment=EVENT_FORWARD_URL=${{ vars.EVENT_FORWARD_URL }}" >> ./setup/traccar.service
+        echo "Environment=EVENT_FORWARD_SQS_FALLBACK_URL=${{ vars.EVENT_FORWARD_SQS_FALLBACK_URL }}" >> ./setup/traccar.service
         echo "Environment=FORWARD_TYPE=${{ vars.FORWARD_TYPE }}" >> ./setup/traccar.service
         echo "Environment=FORWARD_AMQP_URL=${{ vars.FORWARD_AMQP_URL }}" >> ./setup/traccar.service
         echo "Environment=FORWARD_AMQP_USERNAME=${FORWARD_AMQP_USERNAME}" >> ./setup/traccar.service

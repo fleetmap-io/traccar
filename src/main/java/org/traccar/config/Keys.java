@@ -203,6 +203,14 @@ public final class Keys {
             "forward.amqp.sqsThreads", Integer.class);
 
     /**
+     * SQS queue for 'event.forward.type' amqp: receives the events that could not be published to RabbitMQ
+     * (exchange 'E', routing key 'PE'). If not set, those events are logged and dropped. The broker is the one
+     * in 'forward.amqp.url' / 'forward.amqp.username' / 'forward.amqp.password'.
+     */
+    public static final ConfigKey EVENT_FORWARD_SQS_FALLBACK_URL = new ConfigKey(
+            "event.forward.sqsFallbackUrl", String.class);
+
+    /**
      * Boolean flag to enable or disable position filtering.
      */
     public static final ConfigKey FILTER_ENABLE = new ConfigKey(
