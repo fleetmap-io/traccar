@@ -38,4 +38,10 @@ public interface Geocoder {
 
     String getAddress(double latitude, double longitude, ReverseGeocoderCallback callback);
 
+    // The primary flag follows the lookup through fallback chains, including asynchronous callbacks.
+    default String getAddress(
+            double latitude, double longitude, ReverseGeocoderCallback callback, boolean primary) {
+        return getAddress(latitude, longitude, callback);
+    }
+
 }

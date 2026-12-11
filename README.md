@@ -45,8 +45,9 @@ Apply the change before starting the updated server. The column stores daily cou
 devices per protocol. The existing geocoder counter includes exact-coordinate cache hits.
 
 The statistics `attributes` include daily `geocoderProviderRequests`, `geocoderProviderFailures`, `geocoderCacheHits` and
-`geocoderAddressReuses`. Provider requests count outgoing attempts, including failed attempts and
-fallbacks. Cache hits count exact-coordinate matches; address reuses count positions that use the
+`geocoderAddressReuses`. Provider requests count successful primary provider network requests that
+return a usable address; failed requests, fallback requests, and cache hits are excluded. Cache hits
+count exact-coordinate matches; address reuses count positions that use the
 previous device address without a lookup. Provider and cache counts also include non-position
 lookups, so they are not necessarily a breakdown of the existing position-only counter.
 Provider failures count failed requests, invalid responses and responses without a usable address,

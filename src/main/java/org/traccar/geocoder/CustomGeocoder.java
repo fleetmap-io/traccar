@@ -66,7 +66,7 @@ public  class CustomGeocoder implements Geocoder {
 
     private String handleResponse(
             double latitude, double longitude, String json, ReverseGeocoderCallback callback,
-            StatisticsManager statistics) {
+            StatisticsManager statistics, boolean primary) {
 
         if (json != null) {
             String formattedAddress;
@@ -83,6 +83,8 @@ public  class CustomGeocoder implements Geocoder {
             }
             if (!Geocoder.hasAddress(formattedAddress)) {
                 registerFailure(statistics);
+            } else if (primary && statistics != null) {
+                statistics.registerGeocoderProviderRequest();
             }
             if (cache != null) {
                 cache.put(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude), formattedAddress);
@@ -112,6 +114,13 @@ public  class CustomGeocoder implements Geocoder {
     @Override
     public String getAddress(
             final double latitude, final double longitude, final ReverseGeocoderCallback callback) {
+        return getAddress(latitude, longitude, callback, true);
+    }
+
+    @Override
+    public String getAddress(
+            final double latitude, final double longitude, final ReverseGeocoderCallback callback,
+            final boolean primary) {
 
         if (cache != null) {
             String cachedAddress = cache.get(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude));
@@ -130,9 +139,6 @@ public  class CustomGeocoder implements Geocoder {
         Invocation.Builder request = Context.getClient().target(String.format(url, latitude, longitude)).request();
 
         StatisticsManager statistics = statisticsManager.get();
-        if (statistics != null) {
-            statistics.registerGeocoderProviderRequest();
-        }
 
         if (callback != null) {
             AtomicBoolean callbackStarted = new AtomicBoolean();
@@ -141,7 +147,7 @@ public  class CustomGeocoder implements Geocoder {
                     @Override
                     public void completed(String json) {
                         callbackStarted.set(true);
-                        handleResponse(latitude, longitude, json, callback, statistics);
+                        handleResponse(latitude, longitude, json, callback, statistics, primary);
                     }
 
                     @Override
@@ -170,7 +176,7 @@ public  class CustomGeocoder implements Geocoder {
                 registerFailure(statistics);
                 throw e;
             }
-            return handleResponse(latitude, longitude, response, null, statistics);
+            return handleResponse(latitude, longitude, response, null, statistics, primary);
         }
         return null;
     }

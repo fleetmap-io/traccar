@@ -27,9 +27,9 @@ public class MapboxConfigurationTest {
                 .add(Json.createObjectBuilder().add("place_name", "Road, City, Country"))).build();
         Method handleResponse = JsonGeocoder.class.getDeclaredMethod("handleResponse",
                 double.class, double.class, JsonObject.class, Geocoder.ReverseGeocoderCallback.class,
-                StatisticsManager.class);
+                StatisticsManager.class, boolean.class);
         handleResponse.setAccessible(true);
-        return (String) handleResponse.invoke(geocoder, 1, 2, response, null, null);
+        return (String) handleResponse.invoke(geocoder, 1, 2, response, null, null, true);
     }
 
     @Test
