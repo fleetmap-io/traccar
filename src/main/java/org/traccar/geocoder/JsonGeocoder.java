@@ -70,7 +70,7 @@ public abstract class JsonGeocoder implements Geocoder {
 
     private String handleResponse(
             double latitude, double longitude, JsonObject json, ReverseGeocoderCallback callback,
-            StatisticsManager statistics) {
+            StatisticsManager statistics, boolean primary) {
 
         Address address;
         String formattedAddress;
@@ -87,6 +87,8 @@ public abstract class JsonGeocoder implements Geocoder {
         }
         if (!Geocoder.hasAddress(formattedAddress)) {
             registerFailure(statistics);
+        } else if (primary && statistics != null) {
+            statistics.registerGeocoderProviderRequest();
         }
         if (address != null) {
             if (cache != null) {
@@ -116,6 +118,13 @@ public abstract class JsonGeocoder implements Geocoder {
     @Override
     public String getAddress(
             final double latitude, final double longitude, final ReverseGeocoderCallback callback) {
+        return getAddress(latitude, longitude, callback, true);
+    }
+
+    @Override
+    public String getAddress(
+            final double latitude, final double longitude, final ReverseGeocoderCallback callback,
+            final boolean primary) {
 
         if (cache != null) {
             String cachedAddress = cache.get(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude));
@@ -134,9 +143,6 @@ public abstract class JsonGeocoder implements Geocoder {
         Invocation.Builder request = Context.getClient().target(String.format(url, latitude, longitude)).request();
 
         StatisticsManager statistics = statisticsManager.get();
-        if (statistics != null) {
-            statistics.registerGeocoderProviderRequest();
-        }
 
         if (callback != null) {
             AtomicBoolean callbackStarted = new AtomicBoolean();
@@ -145,7 +151,7 @@ public abstract class JsonGeocoder implements Geocoder {
                     @Override
                     public void completed(JsonObject json) {
                         callbackStarted.set(true);
-                        handleResponse(latitude, longitude, json, callback, statistics);
+                        handleResponse(latitude, longitude, json, callback, statistics, primary);
                     }
 
                     @Override
@@ -174,7 +180,7 @@ public abstract class JsonGeocoder implements Geocoder {
                 registerFailure(statistics);
                 throw e;
             }
-            return handleResponse(latitude, longitude, response, null, statistics);
+            return handleResponse(latitude, longitude, response, null, statistics, primary);
         }
         return null;
     }
