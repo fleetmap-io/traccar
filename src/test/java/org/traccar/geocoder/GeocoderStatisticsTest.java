@@ -44,6 +44,12 @@ public class GeocoderStatisticsTest extends BaseTest {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
+        server.createContext("/custom", exchange -> {
+            byte[] body = "Road\n".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
         server.createContext("/fail", exchange -> {
             exchange.sendResponseHeaders(404, -1);
             exchange.close();
@@ -113,7 +119,7 @@ public class GeocoderStatisticsTest extends BaseTest {
         lookupAsync(fallback, false);
         lookupAsync(fallback, false);
 
-        assertEquals(3, statistics.getGeocoderProviderRequests());
+        assertEquals(1, statistics.getGeocoderProviderRequests());
         assertEquals(3, statistics.getGeocoderCacheHits());
         assertEquals(1, statistics.getGeocoderProviderFailures());
     }
@@ -126,7 +132,7 @@ public class GeocoderStatisticsTest extends BaseTest {
         Geocoder custom = new CustomGeocoder(url + "/fail?lat=%f&lon=%f", 10, () -> statistics);
         assertNull(custom.getAddress(1, 2, null));
         assertNull(custom.getAddress(1, 2, null));
-        assertEquals(4, statistics.getGeocoderProviderRequests());
+        assertEquals(0, statistics.getGeocoderProviderRequests());
         assertEquals(0, statistics.getGeocoderCacheHits());
         assertEquals(4, statistics.getGeocoderProviderFailures());
     }
@@ -136,8 +142,50 @@ public class GeocoderStatisticsTest extends BaseTest {
         Geocoder custom = new CustomGeocoder(url + "/fail?lat=%f&lon=%f", 10, () -> statistics);
         Geocoder fallback = new FallbackGeocoder(custom, jsonGeocoder("/json"));
         lookupAsync(fallback, false);
-        assertEquals(2, statistics.getGeocoderProviderRequests());
+        assertEquals(0, statistics.getGeocoderProviderRequests());
         assertEquals(1, statistics.getGeocoderProviderFailures());
+    }
+
+    @Test
+    public void countsSuccessfulPrimaryNetworkRequestsOnly() throws Exception {
+        Geocoder json = jsonGeocoder("/json");
+        lookupAsync(json, false);
+        assertEquals("Road", json.getAddress(1, 2, null));
+
+        Geocoder custom = new CustomGeocoder(url + "/custom?lat=%f&lon=%f", 10, () -> statistics);
+        assertEquals("Road", custom.getAddress(1, 2, null));
+        lookupAsync(custom, false);
+
+        Geocoder primary = new CustomGeocoder(url + "/custom?lat=%f&lon=%f", 0, () -> statistics);
+        Geocoder fallback = new FallbackGeocoder(primary, jsonGeocoder("/json"));
+        assertEquals("Road", fallback.getAddress(1, 2, null));
+        lookupAsync(fallback, false);
+
+        assertEquals(4, statistics.getGeocoderProviderRequests());
+        assertEquals(2, statistics.getGeocoderCacheHits());
+        assertEquals(0, statistics.getGeocoderProviderFailures());
+    }
+
+    @Test
+    public void excludesFallbackSuccessesAndCountsFallbackFailures() throws Exception {
+        Geocoder primary = new CustomGeocoder(url + "/empty?lat=%f&lon=%f", 0, () -> statistics);
+        Geocoder secondary = new CustomGeocoder(url + "/custom?lat=%f&lon=%f", 0, () -> statistics);
+        Geocoder fallback = new FallbackGeocoder(primary, secondary);
+        assertEquals("Road", fallback.getAddress(1, 2, null));
+        lookupAsync(fallback, false);
+
+        Geocoder nestedFallback = new FallbackGeocoder(
+                jsonGeocoder("/fail"), new FallbackGeocoder(secondary, jsonGeocoder("/json")));
+        assertEquals("Road", nestedFallback.getAddress(1, 2, null));
+        lookupAsync(nestedFallback, false);
+
+        Geocoder failingFallback = new FallbackGeocoder(jsonGeocoder("/fail"), jsonGeocoder("/fail"));
+        assertNull(failingFallback.getAddress(1, 2, null));
+        lookupAsync(failingFallback, true);
+
+        assertEquals(0, statistics.getGeocoderProviderRequests());
+        assertEquals(0, statistics.getGeocoderCacheHits());
+        assertEquals(8, statistics.getGeocoderProviderFailures());
     }
 
     @Test
@@ -163,7 +211,24 @@ public class GeocoderStatisticsTest extends BaseTest {
         assertThrows(IllegalArgumentException.class, () -> badAddress.getAddress(1, 2, null));
         Geocoder custom = new CustomGeocoder(url + "/server-error?lat=%f&lon=%f", 10, () -> statistics);
         assertThrows(RuntimeException.class, () -> custom.getAddress(1, 2, null));
-        assertEquals(6, statistics.getGeocoderProviderRequests());
+        assertEquals(0, statistics.getGeocoderProviderRequests());
         assertEquals(6, statistics.getGeocoderProviderFailures());
+    }
+
+    @Test
+    public void excludesUnusableJsonAddresses() throws Exception {
+        Geocoder geocoder = new JsonGeocoder(
+                url + "/json?lat=%f&lon=%f", 0, new AddressFormat("%f"), () -> statistics) {
+            @Override
+            public Address parseAddress(JsonObject json) {
+                Address address = new Address();
+                address.setFormattedAddress(", ,");
+                return address;
+            }
+        };
+        assertEquals("", geocoder.getAddress(1, 2, null));
+        lookupAsync(geocoder, false);
+        assertEquals(0, statistics.getGeocoderProviderRequests());
+        assertEquals(2, statistics.getGeocoderProviderFailures());
     }
 }
