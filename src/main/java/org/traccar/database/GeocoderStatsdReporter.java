@@ -33,7 +33,7 @@ public class GeocoderStatsdReporter implements AutoCloseable {
     private final DatagramSocket socket;
     private final InetSocketAddress destination;
     private final Timer timer;
-    private long providerRequests;
+    private long mainSuccess;
     private long providerFailures;
     private long cacheHits;
     private long addressReuses;
@@ -63,8 +63,8 @@ public class GeocoderStatsdReporter implements AutoCloseable {
     synchronized void report() {
         try {
             long current = statistics.getGeocoderProviderRequests();
-            send("geocoder_provider_requests", current - providerRequests);
-            providerRequests = current;
+            send("geocoder_main_success", current - mainSuccess);
+            mainSuccess = current;
 
             current = statistics.getGeocoderProviderFailures();
             send("geocoder_provider_failures", current - providerFailures);

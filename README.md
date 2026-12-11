@@ -56,11 +56,13 @@ count as new provider failures.
 
 With `metrics.statsd.enable` enabled, the server sends ten-second count deltas to the local
 CloudWatch agent over UDP. The agent publishes one-minute aggregates in the `CWAgent` namespace:
-`geocoder_provider_requests`, `geocoder_provider_failures`, `geocoder_cache_hits`, and
+`geocoder_main_success`, `geocoder_provider_failures`, `geocoder_cache_hits`, and
 `geocoder_address_reuses`, each tagged
 with the agent's default hostname dimension. Divide the one-minute sum by 60 for average requests per
 second; one-second peaks are not available. UDP is best-effort, and the daily database totals can
-be used as a cross-check.
+be used as a cross-check. The daily database attribute remains `geocoderProviderRequests`; older
+values of that attribute and the former `geocoder_provider_requests` metric counted provider attempts
+rather than successful primary requests.
 
 For the `custom` geocoder, `geocoder.fallbackUrl` configures the Pelias API base URL. The
 fallback calls its `/reverse` endpoint and uses the first result's label. Without a configured
