@@ -28,6 +28,7 @@ import java.util.AbstractMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 public abstract class JsonGeocoder implements Geocoder {
@@ -68,11 +69,26 @@ public abstract class JsonGeocoder implements Geocoder {
     }
 
     private String handleResponse(
-            double latitude, double longitude, JsonObject json, ReverseGeocoderCallback callback) {
+            double latitude, double longitude, JsonObject json, ReverseGeocoderCallback callback,
+            StatisticsManager statistics) {
 
-        Address address = parseAddress(json);
+        Address address;
+        String formattedAddress;
+        try {
+            address = parseAddress(json);
+            formattedAddress = address != null ? addressFormat.format(address) : null;
+        } catch (RuntimeException error) {
+            registerFailure(statistics);
+            if (callback != null) {
+                callback.onFailure(error);
+                return null;
+            }
+            throw error;
+        }
+        if (!Geocoder.hasAddress(formattedAddress)) {
+            registerFailure(statistics);
+        }
         if (address != null) {
-            String formattedAddress = addressFormat.format(address);
             if (cache != null) {
                 cache.put(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude), formattedAddress);
             }
@@ -89,6 +105,12 @@ public abstract class JsonGeocoder implements Geocoder {
             }
         }
         return null;
+    }
+
+    private static void registerFailure(StatisticsManager statistics) {
+        if (statistics != null) {
+            statistics.registerGeocoderProviderFailure();
+        }
     }
 
     @Override
@@ -117,23 +139,42 @@ public abstract class JsonGeocoder implements Geocoder {
         }
 
         if (callback != null) {
-            request.async().get(new InvocationCallback<JsonObject>() {
-                @Override
-                public void completed(JsonObject json) {
-                    handleResponse(latitude, longitude, json, callback);
-                }
-
-                @Override
-                public void failed(Throwable throwable) {
-                    callback.onFailure(throwable);
-                }
-            });
-        } else {
+            AtomicBoolean callbackStarted = new AtomicBoolean();
             try {
-                return handleResponse(latitude, longitude, request.get(JsonObject.class), null);
-            } catch (ClientErrorException e) {
-                LOGGER.warn("Geocoder network error", e);
+                request.async().get(new InvocationCallback<JsonObject>() {
+                    @Override
+                    public void completed(JsonObject json) {
+                        callbackStarted.set(true);
+                        handleResponse(latitude, longitude, json, callback, statistics);
+                    }
+
+                    @Override
+                    public void failed(Throwable throwable) {
+                        if (callbackStarted.compareAndSet(false, true)) {
+                            registerFailure(statistics);
+                        }
+                        callback.onFailure(throwable);
+                    }
+                });
+            } catch (RuntimeException error) {
+                if (callbackStarted.compareAndSet(false, true)) {
+                    registerFailure(statistics);
+                }
+                throw error;
             }
+        } else {
+            JsonObject response;
+            try {
+                response = request.get(JsonObject.class);
+            } catch (ClientErrorException e) {
+                registerFailure(statistics);
+                LOGGER.warn("Geocoder network error", e);
+                return null;
+            } catch (RuntimeException e) {
+                registerFailure(statistics);
+                throw e;
+            }
+            return handleResponse(latitude, longitude, response, null, statistics);
         }
         return null;
     }

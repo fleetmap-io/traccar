@@ -20,6 +20,10 @@ import org.traccar.database.StatisticsManager;
 
 public interface Geocoder {
 
+    static boolean hasAddress(String address) {
+        return address != null && !address.replace(",", "").isBlank();
+    }
+
     static StatisticsManager getStatisticsManager() {
         return Main.getInjector() != null ? Main.getInjector().getInstance(StatisticsManager.class) : null;
     }

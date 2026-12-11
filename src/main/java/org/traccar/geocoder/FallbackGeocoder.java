@@ -25,17 +25,13 @@ public class FallbackGeocoder implements Geocoder {
         this.fallback = fallback;
     }
 
-    private static boolean hasAddress(String address) {
-        return address != null && !address.replace(",", "").isBlank();
-    }
-
     @Override
     public String getAddress(double latitude, double longitude, ReverseGeocoderCallback callback) {
         if (callback != null) {
             primary.getAddress(latitude, longitude, new ReverseGeocoderCallback() {
                 @Override
                 public void onSuccess(String address) {
-                    if (!hasAddress(address)) {
+                    if (!Geocoder.hasAddress(address)) {
                         fallback.getAddress(latitude, longitude, callback);
                     } else {
                         callback.onSuccess(address);
@@ -56,7 +52,7 @@ public class FallbackGeocoder implements Geocoder {
         } catch (RuntimeException e) {
             return fallback.getAddress(latitude, longitude, null);
         }
-        if (!hasAddress(address)) {
+        if (!Geocoder.hasAddress(address)) {
             return fallback.getAddress(latitude, longitude, null);
         }
         return address;

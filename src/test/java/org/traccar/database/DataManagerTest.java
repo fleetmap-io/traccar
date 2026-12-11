@@ -68,10 +68,12 @@ public class DataManagerTest extends BaseTest {
 
             StatisticsManager counters = new StatisticsManager(new Config(), manager, null, null);
             counters.registerGeocoderProviderRequest();
+            counters.registerGeocoderProviderFailure();
             counters.registerGeocoderCacheHit();
             counters.registerGeocoderAddressReuse();
 
             assertEquals(1L, counters.getGeocoderProviderRequests());
+            assertEquals(1L, counters.getGeocoderProviderFailures());
             assertEquals(1L, counters.getGeocoderCacheHits());
             assertEquals(1L, counters.getGeocoderAddressReuses());
 
@@ -85,6 +87,7 @@ public class DataManagerTest extends BaseTest {
                 assertTrue(result.next());
                 var attributes = Context.getObjectMapper().readTree(result.getString(1));
                 assertEquals(1, attributes.get("geocoderProviderRequests").asInt());
+                assertEquals(1, attributes.get("geocoderProviderFailures").asInt());
                 assertEquals(1, attributes.get("geocoderCacheHits").asInt());
                 assertEquals(1, attributes.get("geocoderAddressReuses").asInt());
             }
@@ -97,6 +100,7 @@ public class DataManagerTest extends BaseTest {
                 assertTrue(result.next());
                 var attributes = Context.getObjectMapper().readTree(result.getString(1));
                 assertEquals(0, attributes.get("geocoderProviderRequests").asInt());
+                assertEquals(0, attributes.get("geocoderProviderFailures").asInt());
                 assertEquals(1, attributes.get("geocoderCacheHits").asInt());
                 assertEquals(0, attributes.get("geocoderAddressReuses").asInt());
             }
