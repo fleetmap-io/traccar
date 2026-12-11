@@ -61,9 +61,11 @@ public class StatisticsManager {
     private int geocoderRequests;
     private int geolocationRequests;
     private long geocoderProviderRequests;
+    private long geocoderProviderFailures;
     private long geocoderCacheHits;
     private long geocoderAddressReuses;
     private long totalGeocoderProviderRequests;
+    private long totalGeocoderProviderFailures;
     private long totalGeocoderCacheHits;
     private long totalGeocoderAddressReuses;
 
@@ -92,6 +94,7 @@ public class StatisticsManager {
                 statistics.setGeocoderRequests(geocoderRequests);
                 statistics.setGeolocationRequests(geolocationRequests);
                 statistics.set("geocoderProviderRequests", geocoderProviderRequests);
+                statistics.set("geocoderProviderFailures", geocoderProviderFailures);
                 statistics.set("geocoderCacheHits", geocoderCacheHits);
                 statistics.set("geocoderAddressReuses", geocoderAddressReuses);
                 if (!deviceProtocols.isEmpty()) {
@@ -112,6 +115,7 @@ public class StatisticsManager {
                 geocoderRequests = 0;
                 geolocationRequests = 0;
                 geocoderProviderRequests = 0;
+                geocoderProviderFailures = 0;
                 geocoderCacheHits = 0;
                 geocoderAddressReuses = 0;
             }
@@ -199,6 +203,12 @@ public class StatisticsManager {
         totalGeocoderCacheHits += 1;
     }
 
+    public synchronized void registerGeocoderProviderFailure() {
+        checkSplit();
+        geocoderProviderFailures += 1;
+        totalGeocoderProviderFailures += 1;
+    }
+
     public synchronized void registerGeocoderAddressReuse() {
         checkSplit();
         geocoderAddressReuses += 1;
@@ -207,6 +217,10 @@ public class StatisticsManager {
 
     public synchronized long getGeocoderProviderRequests() {
         return totalGeocoderProviderRequests;
+    }
+
+    public synchronized long getGeocoderProviderFailures() {
+        return totalGeocoderProviderFailures;
     }
 
     public synchronized long getGeocoderCacheHits() {

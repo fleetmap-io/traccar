@@ -4,6 +4,7 @@ import org.junit.Test;
 import org.traccar.MainModule;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
+import org.traccar.database.StatisticsManager;
 
 import javax.json.Json;
 import javax.json.JsonObject;
@@ -31,9 +32,10 @@ public class MapboxConfigurationTest {
         JsonObject response = Json.createObjectBuilder().add("features", Json.createArrayBuilder()
                 .add(Json.createObjectBuilder().add("place_name", "Road, City, Country"))).build();
         Method handleResponse = JsonGeocoder.class.getDeclaredMethod("handleResponse",
-                double.class, double.class, JsonObject.class, Geocoder.ReverseGeocoderCallback.class);
+                double.class, double.class, JsonObject.class, Geocoder.ReverseGeocoderCallback.class,
+                StatisticsManager.class);
         handleResponse.setAccessible(true);
-        return (String) handleResponse.invoke(geocoder, 1, 2, response, null);
+        return (String) handleResponse.invoke(geocoder, 1, 2, response, null, null);
     }
 
     @Test

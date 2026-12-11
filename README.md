@@ -44,15 +44,19 @@ ALTER TABLE tc_statistics ADD COLUMN protocols VARCHAR(4096) NULL;
 Apply the change before starting the updated server. The column stores daily counts of active
 devices per protocol. The existing geocoder counter includes exact-coordinate cache hits.
 
-The statistics `attributes` include daily `geocoderProviderRequests`, `geocoderCacheHits` and
+The statistics `attributes` include daily `geocoderProviderRequests`, `geocoderProviderFailures`, `geocoderCacheHits` and
 `geocoderAddressReuses`. Provider requests count outgoing attempts, including failed attempts and
 fallbacks. Cache hits count exact-coordinate matches; address reuses count positions that use the
 previous device address without a lookup. Provider and cache counts also include non-position
 lookups, so they are not necessarily a breakdown of the existing position-only counter.
+Provider failures count failed requests, invalid responses and responses without a usable address,
+including failed primary requests followed by a successful fallback. Cached empty results do not
+count as new provider failures.
 
 With `metrics.statsd.enable` enabled, the server sends ten-second count deltas to the local
 CloudWatch agent over UDP. The agent publishes one-minute aggregates in the `CWAgent` namespace:
-`geocoder_provider_requests`, `geocoder_cache_hits`, and `geocoder_address_reuses`, each tagged
+`geocoder_provider_requests`, `geocoder_provider_failures`, `geocoder_cache_hits`, and
+`geocoder_address_reuses`, each tagged
 with the agent's default hostname dimension. Divide the one-minute sum by 60 for average requests per
 second; one-second peaks are not available. UDP is best-effort, and the daily database totals can
 be used as a cross-check.

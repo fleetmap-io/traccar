@@ -29,15 +29,18 @@ public class GeocoderStatsdReporterTest {
                     statistics, new InetSocketAddress("127.0.0.1", receiver.getLocalPort()));
             statistics.registerGeocoderProviderRequest();
             statistics.registerGeocoderProviderRequest();
+            statistics.registerGeocoderProviderFailure();
             statistics.registerGeocoderCacheHit();
             reporter.report();
             assertEquals("geocoder_provider_requests:2|c", receive(receiver));
+            assertEquals("geocoder_provider_failures:1|c", receive(receiver));
             assertEquals("geocoder_cache_hits:1|c", receive(receiver));
             assertEquals("geocoder_address_reuses:0|c", receive(receiver));
 
             statistics.registerGeocoderAddressReuse();
             reporter.close();
             assertEquals("geocoder_provider_requests:0|c", receive(receiver));
+            assertEquals("geocoder_provider_failures:0|c", receive(receiver));
             assertEquals("geocoder_cache_hits:0|c", receive(receiver));
             assertEquals("geocoder_address_reuses:1|c", receive(receiver));
         }
