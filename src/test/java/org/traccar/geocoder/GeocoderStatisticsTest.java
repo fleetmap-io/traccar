@@ -122,6 +122,8 @@ public class GeocoderStatisticsTest extends BaseTest {
         assertEquals(1, statistics.getGeocoderProviderRequests());
         assertEquals(3, statistics.getGeocoderCacheHits());
         assertEquals(1, statistics.getGeocoderProviderFailures());
+        assertEquals(1, statistics.getGeocoderFallbackSuccess());
+        assertEquals(0, statistics.getGeocoderFallbackError());
     }
 
     @Test
@@ -135,6 +137,8 @@ public class GeocoderStatisticsTest extends BaseTest {
         assertEquals(0, statistics.getGeocoderProviderRequests());
         assertEquals(0, statistics.getGeocoderCacheHits());
         assertEquals(4, statistics.getGeocoderProviderFailures());
+        assertEquals(0, statistics.getGeocoderFallbackSuccess());
+        assertEquals(0, statistics.getGeocoderFallbackError());
     }
 
     @Test
@@ -144,6 +148,8 @@ public class GeocoderStatisticsTest extends BaseTest {
         lookupAsync(fallback, false);
         assertEquals(0, statistics.getGeocoderProviderRequests());
         assertEquals(1, statistics.getGeocoderProviderFailures());
+        assertEquals(1, statistics.getGeocoderFallbackSuccess());
+        assertEquals(0, statistics.getGeocoderFallbackError());
     }
 
     @Test
@@ -164,6 +170,8 @@ public class GeocoderStatisticsTest extends BaseTest {
         assertEquals(4, statistics.getGeocoderProviderRequests());
         assertEquals(2, statistics.getGeocoderCacheHits());
         assertEquals(0, statistics.getGeocoderProviderFailures());
+        assertEquals(0, statistics.getGeocoderFallbackSuccess());
+        assertEquals(0, statistics.getGeocoderFallbackError());
     }
 
     @Test
@@ -186,6 +194,44 @@ public class GeocoderStatisticsTest extends BaseTest {
         assertEquals(0, statistics.getGeocoderProviderRequests());
         assertEquals(0, statistics.getGeocoderCacheHits());
         assertEquals(8, statistics.getGeocoderProviderFailures());
+        assertEquals(4, statistics.getGeocoderFallbackSuccess());
+        assertEquals(2, statistics.getGeocoderFallbackError());
+    }
+
+    @Test
+    public void countsUnusableAndFailedFallbackResponses() throws Exception {
+        Geocoder primary = new CustomGeocoder(url + "/empty?lat=%f&lon=%f", 0, () -> statistics);
+        Geocoder noResult = new JsonGeocoder(
+                url + "/json?lat=%f&lon=%f", 0, new AddressFormat("%f"), () -> statistics) {
+            @Override
+            public Address parseAddress(JsonObject json) {
+                return null;
+            }
+        };
+        Geocoder badAddress = new JsonGeocoder(
+                url + "/json?lat=%f&lon=%f", 0, new AddressFormat("%f"), () -> statistics) {
+            @Override
+            public Address parseAddress(JsonObject json) {
+                throw new IllegalArgumentException("Invalid address");
+            }
+        };
+        Geocoder customEmpty = new CustomGeocoder(url + "/empty?lat=%f&lon=%f", 0, () -> statistics);
+        Geocoder customError = new CustomGeocoder(url + "/server-error?lat=%f&lon=%f", 0, () -> statistics);
+
+        assertNull(new FallbackGeocoder(primary, noResult).getAddress(1, 2, null));
+        lookupAsync(new FallbackGeocoder(primary, noResult), true);
+        assertThrows(IllegalArgumentException.class,
+                () -> new FallbackGeocoder(primary, badAddress).getAddress(1, 2, null));
+        lookupAsync(new FallbackGeocoder(primary, badAddress), true);
+        assertEquals(",", new FallbackGeocoder(primary, customEmpty).getAddress(1, 2, null));
+        lookupAsync(new FallbackGeocoder(primary, customEmpty), false);
+        assertThrows(RuntimeException.class, () -> new FallbackGeocoder(primary, customError).getAddress(1, 2, null));
+        lookupAsync(new FallbackGeocoder(primary, customError), true);
+        lookupAsync(new FallbackGeocoder(primary, jsonGeocoder("/invalid-json")), true);
+
+        assertEquals(0, statistics.getGeocoderFallbackSuccess());
+        assertEquals(9, statistics.getGeocoderFallbackError());
+        assertEquals(18, statistics.getGeocoderProviderFailures());
     }
 
     @Test

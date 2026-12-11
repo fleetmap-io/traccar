@@ -34,7 +34,8 @@ public class GeocoderStatsdReporter implements AutoCloseable {
     private final InetSocketAddress destination;
     private final Timer timer;
     private long mainSuccess;
-    private long providerFailures;
+    private long fallbackSuccess;
+    private long fallbackError;
     private long cacheHits;
     private long addressReuses;
 
@@ -66,9 +67,13 @@ public class GeocoderStatsdReporter implements AutoCloseable {
             send("geocoder_main_success", current - mainSuccess);
             mainSuccess = current;
 
-            current = statistics.getGeocoderProviderFailures();
-            send("geocoder_provider_failures", current - providerFailures);
-            providerFailures = current;
+            current = statistics.getGeocoderFallbackSuccess();
+            send("geocoder_fallback_success", current - fallbackSuccess);
+            fallbackSuccess = current;
+
+            current = statistics.getGeocoderFallbackError();
+            send("geocoder_fallback_error", current - fallbackError);
+            fallbackError = current;
 
             current = statistics.getGeocoderCacheHits();
             send("geocoder_cache_hits", current - cacheHits);
