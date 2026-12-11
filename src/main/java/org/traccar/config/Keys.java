@@ -384,7 +384,7 @@ public final class Keys {
             "geocoder.url", String.class);
 
     /**
-     * Nominatim-compatible fallback URL for the custom geocoder.
+     * Pelias API base URL for the custom geocoder fallback.
      */
     public static final ConfigKey GEOCODER_FALLBACK_URL = new ConfigKey(
             "geocoder.fallbackUrl", String.class);

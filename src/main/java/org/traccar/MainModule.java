@@ -46,6 +46,7 @@ import org.traccar.geocoder.MapboxGeocoder;
 import org.traccar.geocoder.MapmyIndiaGeocoder;
 import org.traccar.geocoder.NominatimGeocoder;
 import org.traccar.geocoder.OpenCageGeocoder;
+import org.traccar.geocoder.PeliasGeocoder;
 import org.traccar.geocoder.PositionStackGeocoder;
 import org.traccar.geocoder.TomTomGeocoder;
 import org.traccar.geolocation.GeolocationProvider;
@@ -196,8 +197,7 @@ public class MainModule extends AbstractModule {
                     String fallbackUrl = config.getString(Keys.GEOCODER_FALLBACK_URL);
                     if (fallbackUrl != null && !fallbackUrl.isBlank()) {
                         return new FallbackGeocoder(
-                                custom, new NominatimGeocoder(
-                                        fallbackUrl, null, language, cacheSize, addressFormat));
+                                custom, new PeliasGeocoder(fallbackUrl, language, cacheSize, addressFormat));
                     }
                     return custom;
                 default:

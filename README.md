@@ -61,10 +61,10 @@ with the agent's default hostname dimension. Divide the one-minute sum by 60 for
 second; one-second peaks are not available. UDP is best-effort, and the daily database totals can
 be used as a cross-check.
 
-For the `custom` geocoder, `geocoder.fallbackUrl` configures the Nominatim-compatible fallback
-endpoint. It receives coordinates and returns a `display_name` and an `address` object. The
-configured processor uses Pelias but may use Mapbox for locations in Mexico. The configured
-endpoint uses HTTP, so coordinates are sent without transport encryption.
+For the `custom` geocoder, `geocoder.fallbackUrl` configures the Pelias API base URL. The
+fallback calls its `/reverse` endpoint and uses the first result's label. Without a configured
+fallback URL, the custom geocoder has no fallback. The configured endpoint uses HTTP, so
+coordinates are sent without transport encryption.
 
 
 ## Team

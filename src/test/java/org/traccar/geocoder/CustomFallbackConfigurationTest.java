@@ -20,7 +20,7 @@ import static org.junit.Assert.assertTrue;
 public class CustomFallbackConfigurationTest extends BaseTest {
 
     @Test
-    public void customFallbackUsesConfiguredNominatimEndpoint() throws Exception {
+    public void customFallbackUsesConfiguredPeliasEndpoint() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicInteger primaryRequests = new AtomicInteger();
         AtomicInteger fallbackRequests = new AtomicInteger();
@@ -33,10 +33,11 @@ public class CustomFallbackConfigurationTest extends BaseTest {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
-        server.createContext("/reverse", exchange -> {
+        server.createContext("/v1/reverse", exchange -> {
             fallbackRequests.incrementAndGet();
             query.set(exchange.getRequestURI().getQuery());
-            byte[] body = "{\"display_name\":\"Road, City, Country\",\"address\":{}}"
+            byte[] body = ("{\"features\":[{\"properties\":{\"label\":\"Road, City, Country\","
+                    + "\"street\":\"Road\",\"locality\":\"City\"}}]}")
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
@@ -50,15 +51,16 @@ public class CustomFallbackConfigurationTest extends BaseTest {
             config.setString(Keys.GEOCODER_ENABLE, "true");
             config.setString(Keys.GEOCODER_TYPE, "custom");
             config.setString(Keys.GEOCODER_URL, base + "/custom?lat=%f&lon=%f");
-            config.setString(Keys.GEOCODER_FALLBACK_URL, base + "/reverse");
+            config.setString(Keys.GEOCODER_FALLBACK_URL, base + "/v1/");
             config.setString(Keys.GEOCODER_LANGUAGE, "en");
             config.setString(Keys.GEOCODER_KEY, "mapbox-key");
             Geocoder geocoder = MainModule.provideGeocoder(config);
 
             assertEquals("Road, City, Country", geocoder.getAddress(1, 2, null));
-            assertTrue(query.get().contains("lat=1.000000"));
-            assertTrue(query.get().contains("lon=2.000000"));
-            assertTrue(query.get().contains("accept-language=en"));
+            assertTrue(query.get().contains("point.lat=1.000000"));
+            assertTrue(query.get().contains("point.lon=2.000000"));
+            assertTrue(query.get().contains("size=1"));
+            assertTrue(query.get().contains("lang=en"));
             assertTrue(!query.get().contains("key="));
 
             CountDownLatch done = new CountDownLatch(1);
@@ -89,6 +91,8 @@ public class CustomFallbackConfigurationTest extends BaseTest {
             config.setString(Keys.GEOCODER_FORMAT, "Address: %f");
             Geocoder formattedGeocoder = MainModule.provideGeocoder(config);
             assertEquals("Address: Road, City, Country", formattedGeocoder.getAddress(5, 6, null));
+            config.setString(Keys.GEOCODER_FORMAT, "%r, %t");
+            assertEquals("Road, City", MainModule.provideGeocoder(config).getAddress(7, 8, null));
         } finally {
             server.stop(0);
         }
