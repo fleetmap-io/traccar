@@ -66,6 +66,8 @@ public class StatisticsManager {
     private long geocoderAddressReuses;
     private long totalGeocoderProviderRequests;
     private long totalGeocoderProviderFailures;
+    private long totalGeocoderFallbackSuccess;
+    private long totalGeocoderFallbackError;
     private long totalGeocoderCacheHits;
     private long totalGeocoderAddressReuses;
 
@@ -204,9 +206,20 @@ public class StatisticsManager {
     }
 
     public synchronized void registerGeocoderProviderFailure() {
+        registerGeocoderProviderFailure(true);
+    }
+
+    public synchronized void registerGeocoderProviderFailure(boolean primary) {
         checkSplit();
         geocoderProviderFailures += 1;
         totalGeocoderProviderFailures += 1;
+        if (!primary) {
+            totalGeocoderFallbackError += 1;
+        }
+    }
+
+    public synchronized void registerGeocoderFallbackSuccess() {
+        totalGeocoderFallbackSuccess += 1;
     }
 
     public synchronized void registerGeocoderAddressReuse() {
@@ -221,6 +234,14 @@ public class StatisticsManager {
 
     public synchronized long getGeocoderProviderFailures() {
         return totalGeocoderProviderFailures;
+    }
+
+    public synchronized long getGeocoderFallbackSuccess() {
+        return totalGeocoderFallbackSuccess;
+    }
+
+    public synchronized long getGeocoderFallbackError() {
+        return totalGeocoderFallbackError;
     }
 
     public synchronized long getGeocoderCacheHits() {

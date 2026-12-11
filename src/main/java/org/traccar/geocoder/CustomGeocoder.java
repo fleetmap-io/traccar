@@ -74,7 +74,7 @@ public  class CustomGeocoder implements Geocoder {
                 formattedAddress = json.replace(";;", ";").replace(";", ", ");
                 formattedAddress = formattedAddress.substring(0, formattedAddress.length()-1);
             } catch (RuntimeException error) {
-                registerFailure(statistics);
+                registerFailure(statistics, primary);
                 if (callback != null) {
                     callback.onFailure(error);
                     return null;
@@ -82,9 +82,13 @@ public  class CustomGeocoder implements Geocoder {
                 throw error;
             }
             if (!Geocoder.hasAddress(formattedAddress)) {
-                registerFailure(statistics);
-            } else if (primary && statistics != null) {
-                statistics.registerGeocoderProviderRequest();
+                registerFailure(statistics, primary);
+            } else if (statistics != null) {
+                if (primary) {
+                    statistics.registerGeocoderProviderRequest();
+                } else {
+                    statistics.registerGeocoderFallbackSuccess();
+                }
             }
             if (cache != null) {
                 cache.put(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude), formattedAddress);
@@ -94,7 +98,7 @@ public  class CustomGeocoder implements Geocoder {
             }
             return formattedAddress;
         } else {
-            registerFailure(statistics);
+            registerFailure(statistics, primary);
             String msg = "Empty address. Error: " + json;
             if (callback != null) {
                 callback.onFailure(new GeocoderException(msg));
@@ -105,9 +109,9 @@ public  class CustomGeocoder implements Geocoder {
         return null;
     }
 
-    private static void registerFailure(StatisticsManager statistics) {
+    private static void registerFailure(StatisticsManager statistics, boolean primary) {
         if (statistics != null) {
-            statistics.registerGeocoderProviderFailure();
+            statistics.registerGeocoderProviderFailure(primary);
         }
     }
 
@@ -153,14 +157,14 @@ public  class CustomGeocoder implements Geocoder {
                     @Override
                     public void failed(Throwable throwable) {
                         if (callbackStarted.compareAndSet(false, true)) {
-                            registerFailure(statistics);
+                            registerFailure(statistics, primary);
                         }
                         callback.onFailure(throwable);
                     }
                 });
             } catch (RuntimeException error) {
                 if (callbackStarted.compareAndSet(false, true)) {
-                    registerFailure(statistics);
+                    registerFailure(statistics, primary);
                 }
                 throw error;
             }
@@ -169,11 +173,11 @@ public  class CustomGeocoder implements Geocoder {
             try {
                 response = request.get(String.class);
             } catch (ClientErrorException e) {
-                registerFailure(statistics);
+                registerFailure(statistics, primary);
                 LOGGER.warn("Geocoder network error", e);
                 return null;
             } catch (RuntimeException e) {
-                registerFailure(statistics);
+                registerFailure(statistics, primary);
                 throw e;
             }
             return handleResponse(latitude, longitude, response, null, statistics, primary);

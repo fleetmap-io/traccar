@@ -30,17 +30,21 @@ public class GeocoderStatsdReporterTest {
             statistics.registerGeocoderProviderRequest();
             statistics.registerGeocoderProviderRequest();
             statistics.registerGeocoderProviderFailure();
+            statistics.registerGeocoderFallbackSuccess();
+            statistics.registerGeocoderProviderFailure(false);
             statistics.registerGeocoderCacheHit();
             reporter.report();
-            assertEquals("geocoder_provider_requests:2|c", receive(receiver));
-            assertEquals("geocoder_provider_failures:1|c", receive(receiver));
+            assertEquals("geocoder_main_success:2|c", receive(receiver));
+            assertEquals("geocoder_fallback_success:1|c", receive(receiver));
+            assertEquals("geocoder_fallback_error:1|c", receive(receiver));
             assertEquals("geocoder_cache_hits:1|c", receive(receiver));
             assertEquals("geocoder_address_reuses:0|c", receive(receiver));
 
             statistics.registerGeocoderAddressReuse();
             reporter.close();
-            assertEquals("geocoder_provider_requests:0|c", receive(receiver));
-            assertEquals("geocoder_provider_failures:0|c", receive(receiver));
+            assertEquals("geocoder_main_success:0|c", receive(receiver));
+            assertEquals("geocoder_fallback_success:0|c", receive(receiver));
+            assertEquals("geocoder_fallback_error:0|c", receive(receiver));
             assertEquals("geocoder_cache_hits:0|c", receive(receiver));
             assertEquals("geocoder_address_reuses:1|c", receive(receiver));
         }

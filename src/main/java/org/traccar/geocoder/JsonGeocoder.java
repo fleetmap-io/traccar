@@ -78,7 +78,7 @@ public abstract class JsonGeocoder implements Geocoder {
             address = parseAddress(json);
             formattedAddress = address != null ? addressFormat.format(address) : null;
         } catch (RuntimeException error) {
-            registerFailure(statistics);
+            registerFailure(statistics, primary);
             if (callback != null) {
                 callback.onFailure(error);
                 return null;
@@ -86,9 +86,13 @@ public abstract class JsonGeocoder implements Geocoder {
             throw error;
         }
         if (!Geocoder.hasAddress(formattedAddress)) {
-            registerFailure(statistics);
-        } else if (primary && statistics != null) {
-            statistics.registerGeocoderProviderRequest();
+            registerFailure(statistics, primary);
+        } else if (statistics != null) {
+            if (primary) {
+                statistics.registerGeocoderProviderRequest();
+            } else {
+                statistics.registerGeocoderFallbackSuccess();
+            }
         }
         if (address != null) {
             if (cache != null) {
@@ -109,9 +113,9 @@ public abstract class JsonGeocoder implements Geocoder {
         return null;
     }
 
-    private static void registerFailure(StatisticsManager statistics) {
+    private static void registerFailure(StatisticsManager statistics, boolean primary) {
         if (statistics != null) {
-            statistics.registerGeocoderProviderFailure();
+            statistics.registerGeocoderProviderFailure(primary);
         }
     }
 
@@ -157,14 +161,14 @@ public abstract class JsonGeocoder implements Geocoder {
                     @Override
                     public void failed(Throwable throwable) {
                         if (callbackStarted.compareAndSet(false, true)) {
-                            registerFailure(statistics);
+                            registerFailure(statistics, primary);
                         }
                         callback.onFailure(throwable);
                     }
                 });
             } catch (RuntimeException error) {
                 if (callbackStarted.compareAndSet(false, true)) {
-                    registerFailure(statistics);
+                    registerFailure(statistics, primary);
                 }
                 throw error;
             }
@@ -173,11 +177,11 @@ public abstract class JsonGeocoder implements Geocoder {
             try {
                 response = request.get(JsonObject.class);
             } catch (ClientErrorException e) {
-                registerFailure(statistics);
+                registerFailure(statistics, primary);
                 LOGGER.warn("Geocoder network error", e);
                 return null;
             } catch (RuntimeException e) {
-                registerFailure(statistics);
+                registerFailure(statistics, primary);
                 throw e;
             }
             return handleResponse(latitude, longitude, response, null, statistics, primary);
