@@ -384,10 +384,10 @@ public final class Keys {
             "geocoder.url", String.class);
 
     /**
-     * Pelias API base URL for the custom geocoder fallback.
+     * Google Geocoding API key for the custom geocoder fallback.
      */
-    public static final ConfigKey GEOCODER_FALLBACK_URL = new ConfigKey(
-            "geocoder.fallbackUrl", String.class);
+    public static final ConfigKey GEOCODER_FALLBACK_KEY = new ConfigKey(
+            "geocoder.fallbackKey", String.class);
 
     /**
      * App id for use with Here provider.

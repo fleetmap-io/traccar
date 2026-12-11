@@ -9,7 +9,7 @@ public class ConfigTest {
     @Test
     public void testFormat() {
         assertEquals("DATABASE_URL", Config.getEnvironmentVariableName("database.url"));
-        assertEquals("GEOCODER_FALLBACK_URL", Config.getEnvironmentVariableName("geocoder.fallbackUrl"));
+        assertEquals("GEOCODER_FALLBACK_KEY", Config.getEnvironmentVariableName("geocoder.fallbackKey"));
         assertEquals("DATABASE_CHECK_CONNECTION", Config.getEnvironmentVariableName("database.checkConnection"));
         assertEquals("DATABASE_MAX_POOL_SIZE", Config.getEnvironmentVariableName("database.maxPoolSize"));
         assertEquals("DEVICE_MANAGER_LOOKUP_GROUPS_ATTRIBUTE", Config.getEnvironmentVariableName("deviceManager.lookupGroupsAttribute"));
