@@ -56,7 +56,7 @@ jobs:
         # passed as env vars: written into the script, a $ in the password would be expanded by the shell
         FORWARD_AMQP_USERNAME: ${{ secrets.FORWARD_AMQP_USERNAME }}
         FORWARD_AMQP_PASSWORD: ${{ secrets.FORWARD_AMQP_PASSWORD }}
-        GEOCODER_FALLBACK_URL: ${{ vars.GEOCODER_FALLBACK_URL }}
+        GEOCODER_FALLBACK_KEY: ${{ secrets.GEOCODER_FALLBACK_KEY }}
         INOSAT_REDIS: ${{ secrets.INOSAT_REDIS }}
       run: |
         echo "Environment=DATABASE_PASSWORD=${{ secrets.DB_PASSWORD }}" >> ./setup/traccar.service
@@ -73,7 +73,7 @@ jobs:
         echo "Environment=FORWARD_AMQP_SQS_POSITIONS_URL=${{ vars.FORWARD_AMQP_SQS_POSITIONS_URL }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_TYPE=${{ vars.GEOCODER_TYPE }}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_URL=${{ vars.GEOCODER_URL }}" >> ./setup/traccar.service
-        echo "Environment=GEOCODER_FALLBACK_URL=${GEOCODER_FALLBACK_URL//%/%%}" >> ./setup/traccar.service
+        echo "Environment=GEOCODER_FALLBACK_KEY=${GEOCODER_FALLBACK_KEY//%/%%}" >> ./setup/traccar.service
         echo "Environment=GEOCODER_KEY=${{ secrets.MAPBOX_TOKEN }}" >> ./setup/traccar.service
         echo "Environment=REDIS_HOST=${{ vars.REDIS_HOST }}" >> ./setup/traccar.service
         echo "Environment=AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}" >> ./setup/traccar.service

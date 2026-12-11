@@ -67,10 +67,10 @@ addresses and fallback failures respectively, excluding cache hits. The former
 `geocoder_provider_failures` metric counted failures across both primary and fallback providers; the
 daily `geocoderProviderFailures` attribute retains that combined count.
 
-For the `custom` geocoder, `geocoder.fallbackUrl` configures the Pelias API base URL. The Hetzner
-deployment reads it from the GitHub Actions variable `GEOCODER_FALLBACK_URL`. The fallback calls
-its `/reverse` endpoint and uses the first result's label. Without a configured fallback URL, the
-custom geocoder has no fallback. An HTTP endpoint sends coordinates without transport encryption.
+For the `custom` geocoder, set `geocoder.fallbackKey` to a Google Maps Platform API key with
+the Geocoding API enabled. The Hetzner deployment reads it from the GitHub Actions secret
+`GEOCODER_FALLBACK_KEY`. Google handles reverse geocoding when the custom provider fails or
+returns no address. If the fallback key is unset or blank, only the custom provider is used.
 
 
 ## Team

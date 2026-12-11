@@ -92,7 +92,7 @@ public class GoogleGeocoder extends JsonGeocoder {
 
     @Override
     protected String parseError(JsonObject json) {
-        return json.getString("error_message");
+        return json.getString("error_message", json.getString("status", "Unknown error"));
     }
 
 }
