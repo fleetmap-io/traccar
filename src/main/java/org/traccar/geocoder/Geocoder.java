@@ -15,7 +15,14 @@
  */
 package org.traccar.geocoder;
 
+import org.traccar.Main;
+import org.traccar.database.StatisticsManager;
+
 public interface Geocoder {
+
+    static StatisticsManager getStatisticsManager() {
+        return Main.getInjector() != null ? Main.getInjector().getInstance(StatisticsManager.class) : null;
+    }
 
     interface ReverseGeocoderCallback {
 

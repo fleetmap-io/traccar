@@ -55,6 +55,7 @@
   <entry key='geocoder.processInvalidPositions'>true</entry>
   <entry key='geocoder.language'>en</entry>
   <entry key='geocoder.format'>%f</entry>
+  <entry key='metrics.statsd.enable'>true</entry>
 
   <entry key='notificator.types'>web</entry>
   <entry key='filter.duplicate'>true</entry>

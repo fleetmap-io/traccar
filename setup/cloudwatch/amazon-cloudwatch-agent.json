@@ -1,6 +1,11 @@
 {
   "metrics": {
     "metrics_collected": {
+      "statsd": {
+        "service_address": "127.0.0.1:8125",
+        "metrics_collection_interval": 60,
+        "metrics_aggregation_interval": 60
+      },
       "cpu": {
         "resources": ["*"],
         "measurement": ["cpu_usage_guest", "cpu_usage_nice", "cpu_usage_idle"],

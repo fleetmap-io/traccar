@@ -18,6 +18,7 @@ package org.traccar.geocoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.traccar.Context;
+import org.traccar.database.StatisticsManager;
 
 import javax.json.JsonObject;
 import javax.ws.rs.ClientErrorException;
@@ -27,6 +28,7 @@ import java.util.AbstractMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public abstract class JsonGeocoder implements Geocoder {
 
@@ -34,12 +36,20 @@ public abstract class JsonGeocoder implements Geocoder {
 
     private final String url;
     private final AddressFormat addressFormat;
+    private final Supplier<StatisticsManager> statisticsManager;
 
     private Map<Map.Entry<Double, Double>, String> cache;
 
     public JsonGeocoder(String url, final int cacheSize, AddressFormat addressFormat) {
+        this(url, cacheSize, addressFormat, Geocoder::getStatisticsManager);
+    }
+
+    JsonGeocoder(
+            String url, final int cacheSize, AddressFormat addressFormat,
+            Supplier<StatisticsManager> statisticsManager) {
         this.url = url;
         this.addressFormat = addressFormat;
+        this.statisticsManager = statisticsManager;
         if (cacheSize > 0) {
             this.cache = Collections.synchronizedMap(new LinkedHashMap<Map.Entry<Double, Double>, String>() {
                 @Override
@@ -88,6 +98,10 @@ public abstract class JsonGeocoder implements Geocoder {
         if (cache != null) {
             String cachedAddress = cache.get(new AbstractMap.SimpleImmutableEntry<>(latitude, longitude));
             if (cachedAddress != null) {
+                StatisticsManager statistics = statisticsManager.get();
+                if (statistics != null) {
+                    statistics.registerGeocoderCacheHit();
+                }
                 if (callback != null) {
                     callback.onSuccess(cachedAddress);
                 }
@@ -96,6 +110,11 @@ public abstract class JsonGeocoder implements Geocoder {
         }
 
         Invocation.Builder request = Context.getClient().target(String.format(url, latitude, longitude)).request();
+
+        StatisticsManager statistics = statisticsManager.get();
+        if (statistics != null) {
+            statistics.registerGeocoderProviderRequest();
+        }
 
         if (callback != null) {
             request.async().get(new InvocationCallback<JsonObject>() {

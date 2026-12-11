@@ -35,7 +35,7 @@ jobs:
           aws_secret_access_key = ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           EOF
           sudo systemctl enable amazon-cloudwatch-agent
-          sudo systemctl start amazon-cloudwatch-agent          
+          sudo systemctl restart amazon-cloudwatch-agent
           sudo systemctl status amazon-cloudwatch-agent
           
           echo "*/5 * * * * /bin/bash /opt/aws/amazon-cloudwatch-agent/etc/send_metrics.sh >> /var/log/send_metrics.log 2>&1" > /etc/cron.d/send_metrics_task

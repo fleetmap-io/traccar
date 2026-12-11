@@ -1,0 +1,119 @@
+package org.traccar.geocoder;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.traccar.BaseTest;
+import org.traccar.config.Config;
+import org.traccar.database.StatisticsManager;
+
+import javax.json.JsonObject;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class GeocoderStatisticsTest extends BaseTest {
+
+    private HttpServer server;
+    private StatisticsManager statistics;
+    private String url;
+
+    @Before
+    public void startServer() throws Exception {
+        statistics = new StatisticsManager(new Config(), null, null, null);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/json", exchange -> {
+            byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.createContext("/empty", exchange -> {
+            byte[] body = ";".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.createContext("/fail", exchange -> {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.start();
+        url = "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @After
+    public void stopServer() {
+        server.stop(0);
+    }
+
+    private Geocoder jsonGeocoder(String path) {
+        return new JsonGeocoder(url + path + "?lat=%f&lon=%f", 10, new AddressFormat("%f"), () -> statistics) {
+            @Override
+            public Address parseAddress(JsonObject json) {
+                Address address = new Address();
+                address.setFormattedAddress("Road");
+                return address;
+            }
+        };
+    }
+
+    private static void lookupAsync(Geocoder geocoder, boolean expectFailure) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        geocoder.getAddress(1, 2, new Geocoder.ReverseGeocoderCallback() {
+            @Override
+            public void onSuccess(String address) {
+                done.countDown();
+            }
+
+            @Override
+            public void onFailure(Throwable throwable) {
+                error.set(throwable);
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        if (expectFailure) {
+            assertNotNull(error.get());
+        } else {
+            assertNull(error.get());
+        }
+    }
+
+    @Test
+    public void countsRequestsCacheAndFallback() throws Exception {
+        Geocoder json = jsonGeocoder("/json");
+        assertEquals("Road", json.getAddress(1, 2, null));
+        assertEquals("Road", json.getAddress(1, 2, null));
+
+        Geocoder custom = new CustomGeocoder(url + "/empty?lat=%f&lon=%f", 10, () -> statistics);
+        Geocoder fallback = new FallbackGeocoder(custom, jsonGeocoder("/json"));
+        lookupAsync(fallback, false);
+        lookupAsync(fallback, false);
+
+        assertEquals(3, statistics.getGeocoderProviderRequests());
+        assertEquals(3, statistics.getGeocoderCacheHits());
+    }
+
+    @Test
+    public void countsFailedRequestsWithoutCaching() throws Exception {
+        Geocoder geocoder = jsonGeocoder("/fail");
+        lookupAsync(geocoder, true);
+        lookupAsync(geocoder, true);
+        Geocoder custom = new CustomGeocoder(url + "/fail?lat=%f&lon=%f", 10, () -> statistics);
+        assertNull(custom.getAddress(1, 2, null));
+        assertNull(custom.getAddress(1, 2, null));
+        assertEquals(4, statistics.getGeocoderProviderRequests());
+        assertEquals(0, statistics.getGeocoderCacheHits());
+    }
+}
