@@ -16,21 +16,63 @@
  */
 package org.traccar.handler;
 
+import java.util.Collection;
+import java.util.Collections;
+
 import io.netty.channel.ChannelHandler;
 import org.traccar.BaseDataHandler;
 import org.traccar.config.Config;
+import org.traccar.database.AttributesManager;
 import org.traccar.database.IdentityManager;
+import org.traccar.model.Attribute;
 import org.traccar.model.Position;
 
 @ChannelHandler.Sharable
 public class EngineHoursHandler extends BaseDataHandler {
 
     private final IdentityManager identityManager;
+    private final AttributesManager attributesManager;
+    private final ComputedAttributesHandler computedAttributesHandler;
     private final double speedThreshold;
 
     public EngineHoursHandler(Config config, IdentityManager identityManager) {
+        this(config, identityManager, null, null);
+    }
+
+    public EngineHoursHandler(
+            Config config, IdentityManager identityManager,
+            AttributesManager attributesManager, ComputedAttributesHandler computedAttributesHandler) {
         this.identityManager = identityManager;
+        this.attributesManager = attributesManager;
+        this.computedAttributesHandler = computedAttributesHandler;
         speedThreshold = config.getDouble("event.motion.speedThreshold", 0.01);
+    }
+
+    protected Collection<Attribute> getDeviceAttributes(long deviceId) {
+        if (attributesManager != null) {
+            return attributesManager.getItems(attributesManager.getAllDeviceItems(deviceId));
+        }
+        return Collections.emptyList();
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean getIgnition(Position position) {
+        boolean ignition = position.getBoolean(Position.KEY_IGNITION);
+        if (computedAttributesHandler != null) {
+            for (Attribute attribute : getDeviceAttributes(position.getDeviceId())) {
+                if (Position.KEY_IGNITION.equals(attribute.getAttribute())) {
+                    try {
+                        Object result = computedAttributesHandler.computeAttribute(attribute, position);
+                        if (result instanceof Boolean) {
+                            ignition = (Boolean) result;
+                        }
+                    } catch (RuntimeException error) {
+                        // Logged and throttled by ComputedAttributesHandler later in the pipeline
+                    }
+                }
+            }
+        }
+        return ignition;
     }
 
     @Override
@@ -44,8 +86,10 @@ public class EngineHoursHandler extends BaseDataHandler {
                 double tripDistance = last.getDouble(Position.KEY_TRIP_DISTANCE);
                 long stopTime = last.getLong(Position.KEY_STOP_TIME);
                 long diff = position.getFixTime().getTime() - last.getFixTime().getTime();
-                if (last.getBoolean(Position.KEY_IGNITION) && position.getBoolean(Position.KEY_IGNITION)) {
-                    if (diff > 0 && diff < 5*60*1000) {
+                boolean lastIgnition = last.getBoolean(Position.KEY_IGNITION);
+                boolean ignition = getIgnition(position);
+                if (lastIgnition && ignition) {
+                    if (diff > 0 && diff < 5 * 60 * 1000) {
                         hours += diff;
                         tripTime += diff;
                     }
@@ -59,7 +103,7 @@ public class EngineHoursHandler extends BaseDataHandler {
                     idleTime = 0;
                     tripTime = 0;
                     tripDistance = 0;
-                    if (diff > 0 && !last.getBoolean(Position.KEY_IGNITION) && !position.getBoolean(Position.KEY_IGNITION)) {
+                    if (diff > 0 && !lastIgnition && !ignition) {
                         stopTime += diff;
                         position.set(Position.KEY_STOP_TIME, stopTime);
                     }
