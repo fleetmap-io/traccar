@@ -299,11 +299,11 @@ public class MainModule extends AbstractModule {
 
     @Singleton
     @Provides
-    public static EngineHoursHandler provideEngineHoursHandler(Config config, IdentityManager identityManager) {
-        if (config.getBoolean(Keys.PROCESSING_ENGINE_HOURS_ENABLE)) {
-            return new EngineHoursHandler(config, identityManager);
-        }
-        return null;
+    public static EngineHoursHandler provideEngineHoursHandler(
+            Config config, IdentityManager identityManager,
+            @Nullable AttributesManager attributesManager,
+            @Nullable ComputedAttributesHandler computedAttributesHandler) {
+        return new EngineHoursHandler(config, identityManager, attributesManager, computedAttributesHandler);
     }
 
     @Singleton
