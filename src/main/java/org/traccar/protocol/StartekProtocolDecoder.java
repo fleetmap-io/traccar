@@ -17,9 +17,11 @@ package org.traccar.protocol;
 
 import io.netty.channel.Channel;
 import org.traccar.BaseProtocolDecoder;
+import org.traccar.NetworkMessage;
 import org.traccar.session.DeviceSession;
 import org.traccar.Protocol;
 import org.traccar.helper.BitUtil;
+import org.traccar.helper.Checksum;
 import org.traccar.helper.Parser;
 import org.traccar.helper.PatternBuilder;
 import org.traccar.helper.UnitsConverter;
@@ -38,11 +40,13 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
 
     private static final Pattern PATTERN = new PatternBuilder()
             .text("&&")
-            .expression(".")                     // index
+            .expression("(.)")                   // index
             .number("d+,")                       // length
-            .number("(d+),")                     // imei
-            .number("(xxx),")                    // type
-            .expression("(.+)")                  // content
+            .expression("([A-Za-z0-9]+),")       // id
+            .number("(xxx)")                     // type
+            .text(",")
+            .expression("(.*)")                  // content
+            .optional(2)
             .number("xx")                        // checksum
             .text("\r\n")
             .compile();
@@ -105,11 +109,39 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
             case 17 -> Position.ALARM_LOW_POWER;
             case 18 -> Position.ALARM_POWER_CUT;
             case 19 -> Position.ALARM_POWER_RESTORED;
+            case 20 -> Position.ALARM_LOW_BATTERY;
+            case 21 -> Position.ALARM_GPS_ANTENNA_CUT;
+            case 22 -> Position.ALARM_OVERSPEED;
+            case 25 -> Position.ALARM_GEOFENCE_EXIT;
+            case 26 -> Position.ALARM_GEOFENCE_ENTER;
+            case 32 -> Position.ALARM_POWER_ON;
+            case 33 -> Position.ALARM_POWER_OFF;
+            case 35 -> Position.ALARM_TOW;
+            case 38 -> Position.ALARM_IDLE;
             case 39 -> Position.ALARM_ACCELERATION;
             case 40 -> Position.ALARM_BRAKING;
             case 41 -> Position.ALARM_CORNERING;
+            case 42 -> Position.ALARM_ACCIDENT;
+            case 43, 45 -> Position.ALARM_FATIGUE_DRIVING;
+            case 46, 47 -> Position.ALARM_TEMPERATURE;
+            case 48 -> Position.ALARM_FUEL_LEAK;
+            case 49 -> "lowFuel";
+            case 50, 60 -> Position.ALARM_JAMMING;
+            case 52 -> Position.ALARM_TAMPERING;
+            case 55 -> Position.ALARM_REMOVING;
+            case 56 -> Position.ALARM_FAULT;
+            case 57 -> Position.ALARM_LOW_SPEED;
             default -> null;
         };
+    }
+
+    private void sendResponse(Channel channel, SocketAddress remoteAddress, String index, String id, String type) {
+        if (channel != null) {
+            String payload = type + ",1";
+            int length = 1 + id.length() + 1 + payload.length();
+            String sentence = "$$" + index + length + "," + id + "," + payload;
+            channel.writeAndFlush(new NetworkMessage(sentence + Checksum.sum(sentence) + "\r\n", remoteAddress));
+        }
     }
 
     @Override
@@ -121,7 +153,9 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
             return null;
         }
 
-        DeviceSession deviceSession = getDeviceSession(channel, remoteAddress, parser.next());
+        String index = parser.next();
+        String id = parser.next();
+        DeviceSession deviceSession = getDeviceSession(channel, remoteAddress, id);
         if (deviceSession == null) {
             return null;
         }
@@ -129,7 +163,14 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
         String type = parser.next();
         String content = parser.next();
         return switch (type) {
-            case "000" -> decodePosition(deviceSession, content);
+            case "000", "010" -> {
+                Object position = decodePosition(deviceSession, content);
+                if (position != null && type.equals("010")) {
+                    sendResponse(channel, remoteAddress, index, id, type);
+                }
+                yield position;
+            }
+            case "030" -> null;
             case "710" -> decodeSerial(deviceSession, content);
             default -> {
                 Position position = new Position(getProtocolName());
@@ -143,6 +184,10 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
     }
 
     private Object decodePosition(DeviceSession deviceSession, String content) {
+
+        if (content == null) {
+            return null;
+        }
 
         Parser parser = new Parser(PATTERN_POSITION, content);
         if (!parser.matches()) {
@@ -160,6 +205,15 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
         } else {
             position.addAlarm(decodeAlarm(event));
         }
+        if (eventData != null && !eventData.isEmpty()) {
+            switch (event) {
+                case 25, 26 -> position.set("geofenceIndex", eventData);
+                case 46, 47 -> position.set("tempIndex", eventData);
+                case 48, 49, 59 -> position.set("fuelIndex", eventData);
+                case 54 -> position.set(Position.KEY_IMAGE, eventData);
+                case 56 -> position.set(Position.KEY_DTCS, eventData);
+            }
+        }
 
         position.setTime(parser.nextDateTime());
         position.setValid(parser.next().equals("A"));
@@ -175,8 +229,13 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
 
         position.set(Position.KEY_ODOMETER, parser.nextLong());
 
-        position.setNetwork(new Network(CellTower.from(
-                parser.nextInt(), parser.nextInt(), parser.nextHexInt(), parser.nextHexInt(), parser.nextInt())));
+        int mcc = parser.nextInt();
+        int mnc = parser.nextInt();
+        int lac = parser.nextHexInt();
+        int cid = parser.nextHexInt();
+        int rssi = parser.nextInt();
+        position.set(Position.KEY_RSSI, rssi);
+        position.setNetwork(new Network(CellTower.from(mcc, mnc, lac, cid, rssi)));
 
         position.set(Position.KEY_STATUS, parser.nextHexInt());
 
@@ -184,6 +243,12 @@ public class StartekProtocolDecoder extends BaseProtocolDecoder {
         int output = parser.nextHexInt();
         position.set(Position.KEY_IGNITION, BitUtil.check(input, 1));
         position.set(Position.KEY_DOOR, BitUtil.check(input, 2));
+        switch (event) {
+            case 3, 62 -> position.set(Position.KEY_IGNITION, true);
+            case 4, 63 -> position.set(Position.KEY_IGNITION, false);
+            case 36 -> position.set(Position.KEY_MOTION, false);
+            case 37 -> position.set(Position.KEY_MOTION, true);
+        }
         position.set(Position.KEY_INPUT, input);
         position.set(Position.KEY_OUTPUT, output);
 

@@ -914,6 +914,7 @@ public class HuabaoProtocolDecoder extends BaseProtocolDecoder {
                 case 0x01 -> position.set(Position.KEY_ODOMETER, buf.readUnsignedInt() * 100L);
                 case 0x02 -> position.set(Position.KEY_FUEL, buf.readUnsignedShort() * 0.1);
                 case 0x03 -> position.set(Position.KEY_OBD_SPEED, buf.readUnsignedShort() * 0.1);
+                case 0x2A -> position.set("io", buf.readUnsignedShort());
                 case 0x56 -> {
                     buf.readUnsignedByte(); // power level
                     position.set(Position.KEY_BATTERY_LEVEL, buf.readUnsignedByte());
@@ -1079,6 +1080,10 @@ public class HuabaoProtocolDecoder extends BaseProtocolDecoder {
                     break;
                 case 0x25:
                     position.set(Position.KEY_INPUT, buf.readUnsignedInt());
+                    break;
+                case 0x2A:
+                    // JT/T 808 IO status bit (WORD); kept separate from 0x25 extended vehicle signal
+                    position.set("io", buf.readUnsignedShort());
                     break;
                 case 0xA4:
                 case 0xA5:
