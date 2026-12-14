@@ -1,0 +1,232 @@
+package org.traccar.protocol;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.util.ReferenceCountUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.traccar.Context;
+import org.traccar.NetworkMessage;
+import org.traccar.config.Keys;
+
+import javax.sql.DataSource;
+import java.net.SocketAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Runs an {@link InosatConfigSession} per connection. Database and HTTP calls block, so the sessions run on one
+ * thread of their own, never on the Netty threads (configuration reads are a few a day).
+ *
+ * When the connection ends after something was saved and the device is in bo_device_configure_after_get, the
+ * configuration SMS is sent to make the unit connect to the TMService and get its new configuration.
+ */
+public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(InosatConfigSaver.class);
+
+    private static final int ICP_DEVICE_TYPE = 22;
+    private static final int DEFAULT_TM_PORT = 9091;
+
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "inosat-config");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
+    private final InosatConfigFrameDecoder frameDecoder;
+    private InosatConfigSession session;
+
+    public InosatConfigSaver(InosatConfigFrameDecoder frameDecoder) {
+        this.frameDecoder = frameDecoder;
+    }
+
+    @Override
+    public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        try {
+            byte[] message = ByteBufUtil.getBytes((ByteBuf) msg);
+            boolean open = Boolean.TRUE.equals(frameDecoder.isOpen());
+            Channel channel = ctx.channel();
+            SocketAddress remoteAddress = channel.remoteAddress();
+            EXECUTOR.execute(() -> handle(channel, remoteAddress, open, message));
+        } finally {
+            ReferenceCountUtil.release(msg);
+        }
+    }
+
+    private void handle(Channel channel, SocketAddress remoteAddress, boolean open, byte[] message) {
+        try {
+            if (session == null) {
+                session = new InosatConfigSession(open, new DatabaseStorage(Context.getDataManager().getDataSource()));
+            }
+            byte[] answer = session.handle(message);
+            if (answer != null && channel.isActive()) {
+                channel.writeAndFlush(new NetworkMessage(Unpooled.wrappedBuffer(answer), remoteAddress));
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Inosat configuration read failed, imei {}", session != null ? session.getImei() : null, e);
+            channel.close();
+        }
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+        super.channelInactive(ctx);
+        // after the messages still queued for this connection
+        EXECUTOR.execute(() -> {
+            if (session != null && session.getSaved() != null) {
+                LOGGER.info("Inosat configuration of imei {} saved ({}), device {}",
+                        session.getImei(), session.getSaved(), session.getDeviceId());
+                configureAfterGet(session.getDeviceId());
+            }
+        });
+    }
+
+    /** As the ConfigSaver: if the configuration was read to configure the unit, tell it to go to the TMService. */
+    private static void configureAfterGet(long deviceId) {
+        String smsUrl = Context.getConfig().getString(Keys.INOSAT_CONFIG_SMS_URL);
+        String tmServer = Context.getConfig().getString(Keys.INOSAT_CONFIG_TM_SERVER);
+        int tmPort = Context.getConfig().getInteger(Keys.INOSAT_CONFIG_TM_PORT, DEFAULT_TM_PORT);
+        DataSource dataSource = Context.getDataManager().getDataSource();
+        try (Connection connection = dataSource.getConnection()) {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT 1 FROM bo_device_configure_after_get WHERE deviceid = ?")) {
+                statement.setLong(1, deviceId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    if (!resultSet.next()) {
+                        return;
+                    }
+                }
+            }
+            if (smsUrl == null || tmServer == null) {
+                LOGGER.warn("Device {} waits to be configured, but inosatconfig.smsUrl or tmServer is not set",
+                        deviceId);
+                return;
+            }
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM bo_device_configure_after_get WHERE deviceid = ?")) {
+                statement.setLong(1, deviceId);
+                statement.executeUpdate();
+            }
+            String phone;
+            String apn;
+            String deviceType;
+            try (PreparedStatement statement = connection.prepareStatement("SELECT phone, attributes->>'$.apn',"
+                    + " attributes->>'$.deviceType' FROM tc_devices WHERE id = ?")) {
+                statement.setLong(1, deviceId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    if (!resultSet.next()) {
+                        return;
+                    }
+                    phone = resultSet.getString(1);
+                    apn = resultSet.getString(2);
+                    deviceType = resultSet.getString(3);
+                }
+            }
+            apn = apn != null ? apn : "";
+            String sms = Integer.parseInt(deviceType) == ICP_DEVICE_TYPE
+                    ? InosatOpenConfig.technicalSms(tmServer, tmPort, (int) deviceId, apn, "", "")
+                    : InosatConfig.technicalSms(tmServer, tmPort, (int) deviceId, apn, "", "");
+            String url = smsUrl + (smsUrl.contains("?") ? "&" : "?")
+                    + "msisdn=" + URLEncoder.encode(phone, StandardCharsets.UTF_8)
+                    + "&message=" + URLEncoder.encode(sms, StandardCharsets.UTF_8);
+            HttpResponse<String> response = HTTP.send(
+                    HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() / 100 != 2) {
+                throw new IllegalStateException("SMS gateway answered " + response.statusCode());
+            }
+            LOGGER.info("Configuration SMS sent to device {}", deviceId);
+        } catch (Exception e) {
+            LOGGER.warn("Configuration SMS to device {} failed", deviceId, e);
+        }
+    }
+
+    /** bo_device_details through the Traccar database. */
+    static final class DatabaseStorage implements InosatConfigSession.Storage {
+
+        private final DataSource dataSource;
+
+        DatabaseStorage(DataSource dataSource) {
+            this.dataSource = dataSource;
+        }
+
+        @Override
+        public long deviceId(String imei) throws Exception {
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "SELECT id FROM tc_devices WHERE uniqueid = ?")) {
+                statement.setString(1, imei);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    if (!resultSet.next()) {
+                        throw new IllegalStateException("no device with imei " + imei);
+                    }
+                    return resultSet.getLong(1);
+                }
+            }
+        }
+
+        @Override
+        public void save(Map<String, Object> fields) throws Exception {
+            String sql = insertSql(fields);
+            List<Object> values = new ArrayList<>();
+            for (Object value : fields.values()) {
+                if (value != InosatConfigSession.NOW) {
+                    values.add(value);
+                }
+            }
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(sql)) {
+                int index = 1;
+                for (int pass = 0; pass < 2; pass++) { // insert values, then update values
+                    for (Object value : values) {
+                        statement.setObject(index++, value);
+                    }
+                }
+                statement.executeUpdate();
+            }
+        }
+
+        /** INSERT ... ON DUPLICATE KEY UPDATE, as the ConfigSaver; now() for {@link InosatConfigSession#NOW}. */
+        static String insertSql(Map<String, Object> fields) {
+            StringBuilder columns = new StringBuilder();
+            StringBuilder values = new StringBuilder();
+            StringBuilder updates = new StringBuilder();
+            for (Map.Entry<String, Object> entry : fields.entrySet()) {
+                String column = "`" + entry.getKey() + "`";
+                String value = entry.getValue() == InosatConfigSession.NOW ? "now()" : "?";
+                if (columns.length() > 0) {
+                    columns.append(", ");
+                    values.append(", ");
+                    updates.append(", ");
+                }
+                columns.append(column);
+                values.append(value);
+                updates.append(column).append(" = ").append(value);
+            }
+            return "INSERT INTO bo_device_details (" + columns + ") VALUES (" + values
+                    + ") ON DUPLICATE KEY UPDATE " + updates;
+        }
+
+    }
+
+}

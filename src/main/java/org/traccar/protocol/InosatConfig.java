@@ -19,6 +19,7 @@ final class InosatConfig {
     static final int V43 = 9;
 
     // incoming message types
+    static final int TYPE_ROUTE_EXTRACTION_END = 2;
     static final int TYPE_GENERAL = 3;
     static final int TYPE_GPRS = 8;
     static final int TYPE_EXTRA_GPRS = 10;
@@ -31,15 +32,21 @@ final class InosatConfig {
     static final int TYPE_WHITELIST_EXTRACT = 43;
 
     // outgoing message types
+    static final int OUT_GET_LOCATION = 1;
     static final int OUT_GET_CONFIGURATION = 3;
     static final int OUT_SET_CONFIGURATION = 4;
     static final int OUT_SET_GPRS = 8;
+    static final int OUT_GET_GPRS = 9;
     static final int OUT_XPERT_COMMAND = 10;
     static final int OUT_SET_EXTRA_GPRS = 16;
+    static final int OUT_GET_EXTRA_GPRS = 21;
+    static final int OUT_GET_DRIVING = 22;
     static final int OUT_GET_DRIVING_V2 = 27;
     static final int OUT_SET_DRIVING_V2 = 28;
     static final int OUT_SET_RESET_24H = 32;
+    static final int OUT_GET_RESET_24H = 33;
     static final int OUT_SET_COM_PORT = 38;
+    static final int OUT_GET_COM_PORT = 39;
     static final int OUT_WHITELIST_INSERT = 41;
     static final int OUT_WHITELIST_EXTRACT = 42;
     static final int OUT_WHITELIST_ERASE = 43;

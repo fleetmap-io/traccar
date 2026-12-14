@@ -41,6 +41,26 @@ public final class Keys {
             "inosat.redis", String.class);
 
     /**
+     * SMS gateway URL for the Inosat configuration SMS, with its token, e.g. https://host/gateway/?token=...; the
+     * msisdn and message parameters are added. Without it no SMS is sent after a configuration read.
+     */
+    public static final ConfigKey INOSAT_CONFIG_SMS_URL = new ConfigKey(
+            "inosatconfig.smsUrl", String.class);
+
+    /**
+     * Public IPv4 address of the Inosat TMService, sent to the unit in the configuration SMS after a configuration
+     * read so it connects there to be configured.
+     */
+    public static final ConfigKey INOSAT_CONFIG_TM_SERVER = new ConfigKey(
+            "inosatconfig.tmServer", String.class);
+
+    /**
+     * Port of the Inosat TMService for the configuration SMS. Default 9091.
+     */
+    public static final ConfigKey INOSAT_CONFIG_TM_PORT = new ConfigKey(
+            "inosatconfig.tmPort", Integer.class);
+
+    /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
      */
     public static final ConfigKey SERVER_TIMEOUT = new ConfigKey(
