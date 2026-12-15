@@ -90,11 +90,14 @@ jobs:
         echo "Environment=INOSATOPEN_SOURCE=direct_traccar_icp" >> ./setup/traccar.service
         # the password is percent-encoded in the url and systemd reads % as a specifier, so it is doubled
         echo "Environment=INOSAT_REDIS=${INOSAT_REDIS//%/%%}" >> ./setup/traccar.service
-        # configuration reads (replaces the ConfigSaver); after a read for a pending configuration the SMS sends
-        # the unit to the TMService at INOSATCONFIG_TM_SERVER (public IPv4), no SMS without INOSATCONFIG_SMS_URL
+        # configuration reads (inosatconfig, replaces the ConfigSaver) and configuration (inosattm, replaces the
+        # TMService); the SMS between them carries this server's public IPv4 (INOSATCONFIG_SERVER_ADDRESS),
+        # no SMS without it and INOSATCONFIG_SMS_URL
         echo "Environment=INOSATCONFIG_PORT=9092" >> ./setup/traccar.service
         echo "Environment=INOSATCONFIG_TIMEOUT=60" >> ./setup/traccar.service
-        echo "Environment=INOSATCONFIG_TM_SERVER=${{ vars.INOSATCONFIG_TM_SERVER }}" >> ./setup/traccar.service
+        echo "Environment=INOSATTM_PORT=9091" >> ./setup/traccar.service
+        echo "Environment=INOSATTM_TIMEOUT=60" >> ./setup/traccar.service
+        echo "Environment=INOSATCONFIG_SERVER_ADDRESS=${{ vars.INOSATCONFIG_SERVER_ADDRESS }}" >> ./setup/traccar.service
         echo "Environment=INOSATCONFIG_SMS_URL=${INOSATCONFIG_SMS_URL//%/%%}" >> ./setup/traccar.service
 
     - name: Build installers

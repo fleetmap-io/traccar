@@ -27,9 +27,12 @@ final class InosatConfig {
     static final int TYPE_DRIVING = 16;
     static final int TYPE_XPERT_COMMAND = 26;
     static final int TYPE_DRIVING_V2 = 29;
+    static final int TYPE_IMPACT_SENSOR = 31;
     static final int TYPE_RESET_24H = 32;
     static final int TYPE_COM_PORT = 38;
+    static final int TYPE_WHITELIST_INSERT = 42;
     static final int TYPE_WHITELIST_EXTRACT = 43;
+    static final int TYPE_WHITELIST_ERASE = 44;
 
     // outgoing message types
     static final int OUT_GET_LOCATION = 1;
@@ -540,6 +543,11 @@ final class InosatConfig {
     }
 
     static byte[] encodeVehicle(int version, Vehicle c) {
+        return encodeVehicle(version, c, XPERT_SET_VEHICLE);
+    }
+
+    /** The TMService also sends the vehicle configuration with the get command ({@link #XPERT_GET_VEHICLE}). */
+    static byte[] encodeVehicle(int version, Vehicle c, int command) {
         byte[] b = new byte[17];
         int first = (c.hasTachograph ? 1 << 15 : 0) + (c.hasThermoking ? 1 << 14 : 0) + c.canProtocolId;
         putShortBe(b, 0, first);
@@ -551,7 +559,7 @@ final class InosatConfig {
         putShortBe(b, 12, c.harshAccelerationThreshold);
         putShortBe(b, 14, c.xpertHighEngTemperature);
         b[16] = (byte) c.tachoProtocolId;
-        return xpertCommand(version, XPERT_SET_VEHICLE, b);
+        return xpertCommand(version, command, b);
     }
 
     static byte[] encodeAlternatorPoles(int version, int poles) {

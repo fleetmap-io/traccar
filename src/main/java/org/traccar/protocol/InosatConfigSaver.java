@@ -43,9 +43,12 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
     private static final Logger LOGGER = LoggerFactory.getLogger(InosatConfigSaver.class);
 
     private static final int ICP_DEVICE_TYPE = 22;
-    private static final int DEFAULT_TM_PORT = 9091;
 
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+    static final int DEFAULT_PORT = 9092;
+    static final int DEFAULT_TM_PORT = 9091;
+
+    /** Shared with {@link InosatTmHandler}. */
+    static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "inosat-config");
         thread.setDaemon(true);
         return thread;
@@ -103,9 +106,6 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
 
     /** As the ConfigSaver: if the configuration was read to configure the unit, tell it to go to the TMService. */
     private static void configureAfterGet(long deviceId) {
-        String smsUrl = Context.getConfig().getString(Keys.INOSAT_CONFIG_SMS_URL);
-        String tmServer = Context.getConfig().getString(Keys.INOSAT_CONFIG_TM_SERVER);
-        int tmPort = Context.getConfig().getInteger(Keys.INOSAT_CONFIG_TM_PORT, DEFAULT_TM_PORT);
         DataSource dataSource = Context.getDataManager().getDataSource();
         try (Connection connection = dataSource.getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -117,8 +117,8 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
                     }
                 }
             }
-            if (smsUrl == null || tmServer == null) {
-                LOGGER.warn("Device {} waits to be configured, but inosatconfig.smsUrl or tmServer is not set",
+            if (!smsConfigured()) {
+                LOGGER.warn("Device {} waits to be configured, but inosatconfig.smsUrl or serverAddress is not set",
                         deviceId);
                 return;
             }
@@ -127,38 +127,59 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
                 statement.setLong(1, deviceId);
                 statement.executeUpdate();
             }
-            String phone;
-            String apn;
-            String deviceType;
-            try (PreparedStatement statement = connection.prepareStatement("SELECT phone, attributes->>'$.apn',"
-                    + " attributes->>'$.deviceType' FROM tc_devices WHERE id = ?")) {
-                statement.setLong(1, deviceId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return;
-                    }
-                    phone = resultSet.getString(1);
-                    apn = resultSet.getString(2);
-                    deviceType = resultSet.getString(3);
-                }
+            if (sendConfigurationSms(connection, deviceId,
+                    Context.getConfig().getInteger("inosattm.port", DEFAULT_TM_PORT))) {
+                LOGGER.info("Configuration SMS sent to device {}", deviceId);
             }
-            apn = apn != null ? apn : "";
-            String sms = Integer.parseInt(deviceType) == ICP_DEVICE_TYPE
-                    ? InosatOpenConfig.technicalSms(tmServer, tmPort, (int) deviceId, apn, "", "")
-                    : InosatConfig.technicalSms(tmServer, tmPort, (int) deviceId, apn, "", "");
-            String url = smsUrl + (smsUrl.contains("?") ? "&" : "?")
-                    + "msisdn=" + URLEncoder.encode(phone, StandardCharsets.UTF_8)
-                    + "&message=" + URLEncoder.encode(sms, StandardCharsets.UTF_8);
-            HttpResponse<String> response = HTTP.send(
-                    HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() / 100 != 2) {
-                throw new IllegalStateException("SMS gateway answered " + response.statusCode());
-            }
-            LOGGER.info("Configuration SMS sent to device {}", deviceId);
         } catch (Exception e) {
             LOGGER.warn("Configuration SMS to device {} failed", deviceId, e);
         }
+    }
+
+    /** The workflow writes an empty value when the GitHub variable or secret is not set. */
+    static boolean smsConfigured() {
+        String smsUrl = Context.getConfig().getString(Keys.INOSAT_CONFIG_SMS_URL);
+        String server = Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS);
+        return smsUrl != null && !smsUrl.isEmpty() && server != null && !server.isEmpty();
+    }
+
+    /**
+     * Sends the technical SMS (4.x or ICP, from the device type) that makes the unit connect to this server on the
+     * given port. False when the device does not exist; throws when the device type is missing or the gateway fails.
+     */
+    static boolean sendConfigurationSms(Connection connection, long deviceId, int port) throws Exception {
+        String smsUrl = Context.getConfig().getString(Keys.INOSAT_CONFIG_SMS_URL);
+        String server = Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS);
+        String phone;
+        String apn;
+        String deviceType;
+        try (PreparedStatement statement = connection.prepareStatement("SELECT phone, attributes->>'$.apn',"
+                + " attributes->>'$.deviceType' FROM tc_devices WHERE id = ?")) {
+            statement.setLong(1, deviceId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return false;
+                }
+                phone = resultSet.getString(1);
+                apn = resultSet.getString(2);
+                deviceType = resultSet.getString(3);
+            }
+        }
+        phone = phone != null ? phone : "";
+        apn = apn != null ? apn : "";
+        String sms = Integer.parseInt(deviceType) == ICP_DEVICE_TYPE
+                ? InosatOpenConfig.technicalSms(server, port, (int) deviceId, apn, "", "")
+                : InosatConfig.technicalSms(server, port, (int) deviceId, apn, "", "");
+        String url = smsUrl + (smsUrl.contains("?") ? "&" : "?")
+                + "msisdn=" + URLEncoder.encode(phone, StandardCharsets.UTF_8)
+                + "&message=" + URLEncoder.encode(sms, StandardCharsets.UTF_8);
+        HttpResponse<String> response = HTTP.send(
+                HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() / 100 != 2) {
+            throw new IllegalStateException("SMS gateway answered " + response.statusCode());
+        }
+        return true;
     }
 
     /** bo_device_details through the Traccar database. */

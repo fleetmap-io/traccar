@@ -48,17 +48,12 @@ public final class Keys {
             "inosatconfig.smsUrl", String.class);
 
     /**
-     * Public IPv4 address of the Inosat TMService, sent to the unit in the configuration SMS after a configuration
-     * read so it connects there to be configured.
+     * Public IPv4 address of this server, sent to Inosat units in the configuration SMS: after a configuration read
+     * (inosatconfig) the unit is sent to the inosattm port to be configured, and a unit without a saved
+     * configuration (inosattm) is sent to the inosatconfig port to have it read.
      */
-    public static final ConfigKey INOSAT_CONFIG_TM_SERVER = new ConfigKey(
-            "inosatconfig.tmServer", String.class);
-
-    /**
-     * Port of the Inosat TMService for the configuration SMS. Default 9091.
-     */
-    public static final ConfigKey INOSAT_CONFIG_TM_PORT = new ConfigKey(
-            "inosatconfig.tmPort", Integer.class);
+    public static final ConfigKey INOSAT_CONFIG_SERVER_ADDRESS = new ConfigKey(
+            "inosatconfig.serverAddress", String.class);
 
     /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
