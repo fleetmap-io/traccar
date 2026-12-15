@@ -12,8 +12,6 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ObjectCannedACL;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
-import java.net.Inet4Address;
-import java.net.InetAddress;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -368,20 +366,8 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
         if (commands == null) {
             throw new IllegalStateException("Inosat commands are off");
         }
-        String address = Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS);
-        if (address == null || address.isEmpty()) {
-            throw new IllegalStateException("inosatconfig.serverAddress is not set");
-        }
-        byte[] ip = null;
-        for (InetAddress candidate : InetAddress.getAllByName(address)) {
-            if (candidate instanceof Inet4Address) {
-                ip = candidate.getAddress();
-                break;
-            }
-        }
-        if (ip == null) {
-            throw new IllegalStateException("inosatconfig.serverAddress has no IPv4 address");
-        }
+        byte[] ip = InosatConfigSaver.ipv4(
+                Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS)).getAddress();
         commands.publish(imei, command(ip, Context.getConfig().getInteger("inosattacho.port", DEFAULT_PORT),
                 deviceType, id));
     }

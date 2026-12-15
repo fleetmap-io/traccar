@@ -211,4 +211,12 @@ public class InosatConfigTest {
         assertThrows(IllegalArgumentException.class, () -> InosatConfig.decode(hex("0900000003017A0351234567890123")));
     }
 
+    @Test
+    public void testServerAddress() throws Exception {
+        assertEquals("192.0.2.1", InosatConfigSaver.ipv4("192.0.2.1").getHostAddress());
+        assertEquals("127.0.0.1", InosatConfigSaver.ipv4("localhost").getHostAddress());
+        assertThrows(java.net.UnknownHostException.class, () -> InosatConfigSaver.ipv4(""));
+        assertThrows(java.net.UnknownHostException.class, () -> InosatConfigSaver.ipv4("::1"));
+    }
+
 }

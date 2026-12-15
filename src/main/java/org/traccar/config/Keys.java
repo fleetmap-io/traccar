@@ -48,7 +48,8 @@ public final class Keys {
             "inosatconfig.smsUrl", String.class);
 
     /**
-     * Public IPv4 address of this server, sent to Inosat units in the configuration SMS: after a configuration read
+     * Public name (or IPv4 address) of this server. It is resolved each time and the IPv4 address is sent to Inosat
+     * units in the configuration SMS and used in the tachograph commands: after a configuration read
      * (inosatconfig) the unit is sent to the inosattm port to be configured, and a unit without a saved
      * configuration (inosattm) is sent to the inosatconfig port to have it read.
      */

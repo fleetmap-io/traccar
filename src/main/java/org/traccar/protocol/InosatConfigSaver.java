@@ -15,8 +15,11 @@ import org.traccar.config.Keys;
 
 import javax.sql.DataSource;
 import java.net.SocketAddress;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -143,13 +146,26 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
         return smsUrl != null && !smsUrl.isEmpty() && server != null && !server.isEmpty();
     }
 
+    /** The units get an IPv4 address: the name is resolved each time, so a new address needs no change here. */
+    static InetAddress ipv4(String host) throws UnknownHostException {
+        if (host == null || host.isEmpty()) {
+            throw new UnknownHostException("inosatconfig.serverAddress is not set");
+        }
+        for (InetAddress address : InetAddress.getAllByName(host)) {
+            if (address instanceof Inet4Address) {
+                return address;
+            }
+        }
+        throw new UnknownHostException("No IPv4 address for " + host);
+    }
+
     /**
      * Sends the technical SMS (4.x or ICP, from the device type) that makes the unit connect to this server on the
      * given port. False when the device does not exist; throws when the device type is missing or the gateway fails.
      */
     static boolean sendConfigurationSms(Connection connection, long deviceId, int port) throws Exception {
         String smsUrl = Context.getConfig().getString(Keys.INOSAT_CONFIG_SMS_URL);
-        String server = Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS);
+        String server = ipv4(Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS)).getHostAddress();
         String phone;
         String apn;
         String deviceType;
