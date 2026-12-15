@@ -59,6 +59,7 @@ jobs:
         GEOCODER_FALLBACK_KEY: ${{ secrets.GEOCODER_FALLBACK_KEY }}
         INOSAT_REDIS: ${{ secrets.INOSAT_REDIS }}
         INOSATCONFIG_SMS_URL: ${{ secrets.INOSATCONFIG_SMS_URL }}
+        INOSATTACHO_CLIENT_URL: ${{ secrets.INOSATTACHO_CLIENT_URL }}
       run: |
         echo "Environment=DATABASE_PASSWORD=${{ secrets.DB_PASSWORD }}" >> ./setup/traccar.service
         echo "Environment=DOMAIN=${{ vars.DOMAIN }}" >> ./setup/traccar.service
@@ -99,6 +100,10 @@ jobs:
         echo "Environment=INOSATTM_TIMEOUT=60" >> ./setup/traccar.service
         echo "Environment=INOSATCONFIG_SERVER_ADDRESS=gps.pinme.io" >> ./setup/traccar.service
         echo "Environment=INOSATCONFIG_SMS_URL=${INOSATCONFIG_SMS_URL//%/%%}" >> ./setup/traccar.service
+        # tachograph downloads (inosattacho, replaces the TachoServer): off until INOSATTACHO_PORT=9094 is added here,
+        # only after the ECS TachoServer is stopped, or both launch the same downloads
+        echo "Environment=INOSATTACHO_CLIENT_URL=${INOSATTACHO_CLIENT_URL//%/%%}" >> ./setup/traccar.service
+        echo "Environment=INOSATTACHO_BUCKET=tacho-prod-v2" >> ./setup/traccar.service
 
     - name: Build installers
       working-directory: ./setup
