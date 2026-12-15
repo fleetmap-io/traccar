@@ -158,8 +158,11 @@ public class InosatConfigSessionTest {
         assertEquals("0F0F0A3098D904", answer(session,
                 "0A035123456789012322036770732E6578616D706C652E636F6D008723696E7465726E65740000001234"));
         assertEquals("Open Basic", session.getSaved());
+        int saves = storage.saves.size();
+        // vehicle and driving configuration: read, not saved (as the ConfigSaver)
         assertNull(answer(session, "0A0351234567890123260D000E0620030E067E048601FA005F00001234"));
-        assertEquals("Open Basic+Vehicle", session.getSaved());
+        assertEquals(saves, storage.saves.size());
+        assertEquals("Open Basic", session.getSaved());
 
         Map<String, Object> f = storage.last();
         assertEquals(12, f.get("unittypeid"));
@@ -167,10 +170,7 @@ public class InosatConfigSessionTest {
         assertEquals("gps.example.com", f.get("ConfiguredServerAddress"));
         assertEquals(9095, f.get("ConfiguredServerPortNumber"));
         assertEquals("internet", f.get("ConfiguredGprsAPN"));
-        assertEquals(13, f.get("CanProtocolId"));
-        assertEquals(800, f.get("LowRpm"));
-        assertEquals(1150, f.get("EcoLow"));
-        assertEquals(95, f.get("HighTemperature"));
+        assertNull(f.get("CanProtocolId"));
     }
 
     @Test

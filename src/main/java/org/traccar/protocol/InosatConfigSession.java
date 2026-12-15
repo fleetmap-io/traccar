@@ -61,7 +61,6 @@ class InosatConfigSession {
     private InosatOpenConfig.Identification openIdentification;
     private InosatOpenConfig.General openGeneral;
     private InosatOpenConfig.Gprs openGprs;
-    private InosatOpenConfig.Vehicle openVehicle;
 
     InosatConfigSession(boolean open, Storage storage) {
         this.open = open;
@@ -234,10 +233,11 @@ class InosatConfigSession {
                 log("3. GPRS configuration received, getting vehicle and driving configuration");
                 return openRequest(InosatOpenConfig.OUT_GET_VEHICLE_AND_DRIVING);
             case InosatOpenConfig.TYPE_VEHICLE_AND_DRIVING:
-                // the ConfigSaver logged it without saving it; saved now so the table has what the unit has
-                openVehicle = (InosatOpenConfig.Vehicle) content;
-                log("4. vehicle and driving configuration received, all done");
-                save("Open Basic+Vehicle");
+                // read and logged only, as the ConfigSaver: not saved
+                InosatOpenConfig.Vehicle vehicle = (InosatOpenConfig.Vehicle) content;
+                log("4. vehicle and driving configuration received (not saved): vehicle " + vehicle.vehicleId
+                        + ", tacho protocol " + vehicle.tachoProtocolId + ", rpm " + vehicle.lowRpm + "-"
+                        + vehicle.highRpm + ", eco " + vehicle.lowRpmEco + "-" + vehicle.highRpmEco);
                 return null;
             default:
                 if (OPEN_LOCATION_TYPES.contains(type)) {
@@ -465,21 +465,6 @@ class InosatConfigSession {
             f.put("Roaming", bool(c.allowRoaming));
         }
 
-        if (openVehicle != null) {
-            InosatOpenConfig.Vehicle c = openVehicle;
-            f.put("CanBusEnabled", bool(c.canBusEnabled));
-            f.put("CanProtocolId", c.vehicleId);
-            f.put("TachoProtocolId", c.tachoProtocolId);
-            f.put("HasTachograph", bool(c.hasTachograph));
-            f.put("HasThermoking", bool(c.hasThermoking));
-            f.put("LowRpm", c.lowRpm);
-            f.put("HighRpm", c.highRpm);
-            f.put("EcoLow", c.lowRpmEco);
-            f.put("EcoHigh", c.highRpmEco);
-            f.put("HarshBrakeLevelXpert", c.harshBrakingThreshold);
-            f.put("HarshAccelerationLevelXpert", c.harshAccelerationThreshold);
-            f.put("HighTemperature", c.highEngineTemperature);
-        }
         return f;
     }
 
