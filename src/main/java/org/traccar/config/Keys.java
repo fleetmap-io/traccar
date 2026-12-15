@@ -56,6 +56,18 @@ public final class Keys {
             "inosatconfig.serverAddress", String.class);
 
     /**
+     * Address of the card reader server used by the tachograph downloads. Without it the tacho part is off.
+     */
+    public static final ConfigKey INOSAT_TACHO_CLIENT_URL = new ConfigKey(
+            "inosattacho.clientUrl", String.class);
+
+    /**
+     * S3 bucket of the downloaded tachograph files. Without it the tacho part is off.
+     */
+    public static final ConfigKey INOSAT_TACHO_BUCKET = new ConfigKey(
+            "inosattacho.bucket", String.class);
+
+    /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
      */
     public static final ConfigKey SERVER_TIMEOUT = new ConfigKey(

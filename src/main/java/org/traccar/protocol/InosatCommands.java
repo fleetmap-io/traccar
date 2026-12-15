@@ -111,6 +111,14 @@ public final class InosatCommands {
         executor.execute(() -> send(imei, plotReceived));
     }
 
+    /** Queues a command, as alblambda commands/send: "AA-BB-..." in the hash, then the IMEI on the channel. */
+    public void publish(String imei, String command) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.hset(KEY, imei, command);
+            jedis.publish(KEY, imei);
+        }
+    }
+
     private void send(String imei, boolean plotReceived) {
         try {
             String command = commands.get(imei);
