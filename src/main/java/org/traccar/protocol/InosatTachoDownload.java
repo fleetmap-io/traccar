@@ -660,7 +660,12 @@ public class InosatTachoDownload {
         byte[] content = (VEHICLE.equals(request.type) ? fileVehicle : fileCard).toByteArray();
         s3id = storage.putObject(String.valueOf(request.entityId), fileName, content);
         finalStatus(FINISHED, DONE, "Success", null);
-        storage.downloaded(icc, cardDetails);
+        try {
+            storage.downloaded(icc, cardDetails);
+        } catch (Exception e) {
+            // only information about the card: the download is already done
+            LOGGER.warn("{}Failed to update the card details", logId(), e);
+        }
     }
 
     private void sendSessionOpen() throws IOException {

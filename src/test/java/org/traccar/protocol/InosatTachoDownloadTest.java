@@ -153,8 +153,13 @@ public class InosatTachoDownloadTest {
         @Override
         public void downloaded(String icc, InosatTachoDownload.CardDetails cardDetails) {
             log.add("downloaded " + icc + " " + (cardDetails != null));
+            if (cardUpdateFails) {
+                throw new IllegalStateException("card update");
+            }
         }
     };
+
+    private boolean cardUpdateFails;
 
     private void run() {
         new InosatTachoDownload(unit, reader, storage).run();
@@ -214,6 +219,12 @@ public class InosatTachoDownloadTest {
                 "FE-09-00-00-51-00-90-01-11-D8-FF",
                 "FE-09-00-00-52-03-00-B9-55-69-00-46-7D-69-01-8E-FF",
                 "FE-09-00-00-54-5D-FF"), sent);
+    }
+
+    @Test
+    public void testCardUpdateFailureKeepsDownloadDone() {
+        cardUpdateFails = true;
+        download();
     }
 
     @Test
