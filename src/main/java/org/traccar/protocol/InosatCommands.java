@@ -38,7 +38,7 @@ public final class InosatCommands {
     private static final long RECONNECT_DELAY = 10_000;
 
     private static boolean started;
-    private static InosatCommands instance;
+    private static volatile InosatCommands instance;
 
     private final JedisPool pool;
     /** Redis calls block, so they and the sends run here, one at a time, never on the Netty threads. */

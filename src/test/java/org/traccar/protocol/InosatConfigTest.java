@@ -219,4 +219,13 @@ public class InosatConfigTest {
         assertThrows(java.net.UnknownHostException.class, () -> InosatConfigSaver.ipv4("::1"));
     }
 
+    @Test
+    public void testSmsErrorHasNoAddress() {
+        for (String url : new String[] {"http://localhost:1/sms?token=secret", "http://local host/sms?token=secret"}) {
+            Exception error = assertThrows(java.io.IOException.class, () -> InosatConfigSaver.get(url));
+            assertFalse(error.getMessage().contains("secret"));
+            assertNull(error.getCause());
+        }
+    }
+
 }

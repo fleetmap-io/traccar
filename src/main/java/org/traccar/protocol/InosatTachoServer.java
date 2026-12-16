@@ -58,7 +58,7 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private static InosatTachoServer instance;
+    private static volatile InosatTachoServer instance;
 
     private final InosatTachoClient client;
     private final String bucket;

@@ -42,6 +42,10 @@ public class InosatTachoDownload {
     static final int UNIT_CONNECTION_TIMEOUT = 50_000;
     static final int DRIVER_CONNECTION_TIMEOUT = 600_000;
 
+    /** Far above the real ones (about 1 KB and 150 KB), so that a bad peer cannot fill the memory. */
+    static final int MAX_MESSAGE_SIZE = 64 * 1024;
+    static final int MAX_FILE_SIZE = 16 * 1024 * 1024;
+
     private static final int UNIT_DATA_SIZE = 1024;
     private static final int VERSION_ICP = 10;
 
@@ -471,6 +475,9 @@ public class InosatTachoDownload {
                     byte[] pending = bytesRead.toByteArray();
                     int end = InosatTachoMessage.nextEnd(pending, icp);
                     if (end < 0) {
+                        if (pending.length > MAX_MESSAGE_SIZE) {
+                            throw new IOException("Message too long");
+                        }
                         break;
                     }
                     byte[] received = InosatTachoMessage.unescape(range(pending, end + 1), icp);
@@ -625,7 +632,7 @@ public class InosatTachoDownload {
         return false;
     }
 
-    private void fileTransfer(InosatTachoMessage message) {
+    private void fileTransfer(InosatTachoMessage message) throws IOException {
         int trep = message.getTrep();
         if (currentTrep != trep) {
             currentTrep = trep;
@@ -639,6 +646,9 @@ public class InosatTachoDownload {
             file.write(trep);
         }
         ByteArrayOutputStream file = trep != 0x06 ? fileVehicle : fileCard;
+        if (file.size() > MAX_FILE_SIZE) {
+            throw new IOException("File too long");
+        }
         file.write(message.getData(), 0, message.getData().length);
     }
 

@@ -260,13 +260,12 @@ public final class InosatTachoMessage {
 
     /** IsEscapeByte: escape bytes in pairs are data, so it goes back two at a time. */
     private static boolean isEscape(byte[] b, int position, int escape) {
-        if (position <= 0 || (b[position] & 0xFF) != escape) {
-            return false;
+        for (int i = position; i > 0 && (b[i] & 0xFF) == escape; i -= 2) {
+            if ((b[i - 1] & 0xFF) != escape) {
+                return true;
+            }
         }
-        if ((b[position - 1] & 0xFF) != escape) {
-            return true;
-        }
-        return isEscape(b, position - 2, escape);
+        return false;
     }
 
     /** RemoveEscapeByte. For 4.x the start byte goes with the escapes; the end byte stays. */

@@ -26,13 +26,14 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Runs an {@link InosatTmSession} per connection, on the thread of the configuration reader (database and HTTP calls
- * block). The connection is closed when the session is over, as the TMService did.
+ * Runs an {@link InosatTmSession} per connection, on {@link InosatConfigExecutor} (database and HTTP calls block). The
+ * connection is closed when the session is over, as the TMService did.
  */
 public class InosatTmHandler extends ChannelInboundHandlerAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InosatTmHandler.class);
 
+    private final InosatConfigExecutor executor = new InosatConfigExecutor();
     private final InosatConfigFrameDecoder frameDecoder;
     private InosatTmSession session;
 
@@ -47,27 +48,32 @@ public class InosatTmHandler extends ChannelInboundHandlerAdapter {
             boolean open = Boolean.TRUE.equals(frameDecoder.isOpen());
             Channel channel = ctx.channel();
             SocketAddress remoteAddress = channel.remoteAddress();
-            InosatConfigSaver.EXECUTOR.execute(() -> handle(channel, remoteAddress, open, message));
+            executor.execute(() -> handle(channel, remoteAddress, open, message));
         } finally {
             ReferenceCountUtil.release(msg);
         }
     }
 
     private void handle(Channel channel, SocketAddress remoteAddress, boolean open, byte[] message) {
-        if (session == null) {
-            session = new InosatTmSession(open, new DatabaseStorage(Context.getDataManager().getDataSource()));
-        }
-        byte[] answer = session.handle(message);
-        if (answer != null && channel.isActive()) {
-            channel.writeAndFlush(new NetworkMessage(Unpooled.wrappedBuffer(answer), remoteAddress));
-        }
-        if (session.isDone()) {
-            channel.writeAndFlush(Unpooled.EMPTY_BUFFER).addListener(ChannelFutureListener.CLOSE);
+        try {
+            if (session == null) {
+                session = new InosatTmSession(open, new DatabaseStorage(Context.getDataManager().getDataSource()));
+            }
+            byte[] answer = session.handle(message);
+            if (answer != null && channel.isActive()) {
+                channel.writeAndFlush(new NetworkMessage(Unpooled.wrappedBuffer(answer), remoteAddress));
+            }
+            if (session.isDone()) {
+                channel.writeAndFlush(Unpooled.EMPTY_BUFFER).addListener(ChannelFutureListener.CLOSE);
+            }
+        } catch (RuntimeException e) {
+            LOGGER.warn("Inosat configuration failed", e);
+            channel.close();
         }
     }
 
     private void fail(String error) {
-        InosatConfigSaver.EXECUTOR.execute(() -> {
+        executor.execute(() -> {
             if (session != null) {
                 session.fail(error);
             }
@@ -153,14 +159,15 @@ public class InosatTmHandler extends ChannelInboundHandlerAdapter {
                         deviceId);
                 return false;
             }
-            try (Connection connection = dataSource.getConnection()) {
-                if (!InosatConfigSaver.sendConfigurationSms(connection, deviceId,
+            try {
+                if (!InosatConfigSaver.sendConfigurationSms(dataSource, deviceId,
                         Context.getConfig().getInteger("inosatconfig.port", InosatConfigSaver.DEFAULT_PORT))) {
                     LOGGER.warn("TryGetConfig - No device found with id:{} -> skip", deviceId);
                     return false;
                 }
-                try (PreparedStatement statement = connection.prepareStatement(
-                        "INSERT IGNORE INTO bo_device_configure_after_get(deviceid) VALUES(?)")) {
+                try (Connection connection = dataSource.getConnection();
+                     PreparedStatement statement = connection.prepareStatement(
+                             "INSERT IGNORE INTO bo_device_configure_after_get(deviceid) VALUES(?)")) {
                     statement.setLong(1, deviceId);
                     statement.executeUpdate();
                 }

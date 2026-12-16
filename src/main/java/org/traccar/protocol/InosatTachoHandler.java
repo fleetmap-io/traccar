@@ -16,8 +16,10 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -28,11 +30,15 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InosatTachoHandler.class);
 
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread thread = new Thread(r, "inosat-tacho");
-        thread.setDaemon(true);
-        return thread;
-    });
+    /** The downloads at the same time are less than 10; above this the connection is refused. */
+    private static final int MAX_THREADS = 100;
+
+    private static final ExecutorService EXECUTOR = new ThreadPoolExecutor(
+            0, MAX_THREADS, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), r -> {
+                Thread thread = new Thread(r, "inosat-tacho");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private UnitConnection connection;
 
@@ -48,13 +54,18 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
         }
         UnitConnection unit = new UnitConnection(channel);
         connection = unit;
-        EXECUTOR.execute(() -> {
-            try {
-                new InosatTachoDownload(unit, server.getClient(), server).run();
-            } finally {
-                channel.close();
-            }
-        });
+        try {
+            EXECUTOR.execute(() -> {
+                try {
+                    new InosatTachoDownload(unit, server.getClient(), server).run();
+                } finally {
+                    channel.close();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            LOGGER.warn("Inosat tacho connection refused, {} already open", MAX_THREADS);
+            channel.close();
+        }
     }
 
     @Override
@@ -92,22 +103,41 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
         ctx.close();
     }
 
-    /** Blocking view of the channel, as a .NET NetworkStream. */
+    /**
+     * Blocking view of the channel, as a .NET NetworkStream: when the download is slower than the unit, the channel
+     * stops reading and the data waits in the socket.
+     */
     static final class UnitConnection implements InosatTachoDownload.Unit {
 
         private static final Object CLOSED = new Object();
 
+        static final int HIGH_WATER_MARK = 64 * 1024;
+        static final int LOW_WATER_MARK = 16 * 1024;
+
         private final Channel channel;
         private final BlockingQueue<Object> queue = new LinkedBlockingQueue<>();
         private byte[] pending = new byte[0];
-        private int readTimeout;
+        private int queued;
+        /** Until the download sets its own: the tunnel sends the first message as soon as it connects. */
+        private int readTimeout = InosatTachoDownload.UNIT_CONNECTION_TIMEOUT;
 
         UnitConnection(Channel channel) {
             this.channel = channel;
         }
 
-        void receive(byte[] data) {
+        synchronized void receive(byte[] data) {
             queue.add(data);
+            queued += data.length;
+            if (queued > HIGH_WATER_MARK) {
+                channel.config().setAutoRead(false);
+            }
+        }
+
+        private synchronized void taken(byte[] data) {
+            queued -= data.length;
+            if (queued < LOW_WATER_MARK && !channel.config().isAutoRead()) {
+                channel.config().setAutoRead(true);
+            }
         }
 
         void close() {
@@ -137,10 +167,12 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
                             "Unable to read data from the transport connection: " + reason((Throwable) item));
                 }
                 pending = (byte[]) item;
+                taken(pending);
             }
             // what has already arrived, up to the buffer size
             while (pending.length < buffer.length && queue.peek() instanceof byte[]) {
                 byte[] more = (byte[]) queue.poll();
+                taken(more);
                 byte[] joined = new byte[pending.length + more.length];
                 System.arraycopy(pending, 0, joined, 0, pending.length);
                 System.arraycopy(more, 0, joined, pending.length, more.length);

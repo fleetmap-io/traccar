@@ -14,9 +14,10 @@ import org.traccar.NetworkMessage;
 import org.traccar.config.Keys;
 
 import javax.sql.DataSource;
-import java.net.SocketAddress;
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.SocketAddress;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
@@ -31,12 +32,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
- * Runs an {@link InosatConfigSession} per connection. Database and HTTP calls block, so the sessions run on one
- * thread of their own, never on the Netty threads (configuration reads are a few a day).
+ * Runs an {@link InosatConfigSession} per connection. Database and HTTP calls block, so the sessions run on
+ * {@link InosatConfigExecutor}, never on the Netty threads.
  *
  * When the connection ends after something was saved and the device is in bo_device_configure_after_get, the
  * configuration SMS is sent to make the unit connect to the TMService and get its new configuration.
@@ -50,15 +49,9 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
     static final int DEFAULT_PORT = 9092;
     static final int DEFAULT_TM_PORT = 9091;
 
-    /** Shared with {@link InosatTmHandler}. */
-    static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "inosat-config");
-        thread.setDaemon(true);
-        return thread;
-    });
-
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
+    private final InosatConfigExecutor executor = new InosatConfigExecutor();
     private final InosatConfigFrameDecoder frameDecoder;
     private InosatConfigSession session;
 
@@ -73,7 +66,7 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
             boolean open = Boolean.TRUE.equals(frameDecoder.isOpen());
             Channel channel = ctx.channel();
             SocketAddress remoteAddress = channel.remoteAddress();
-            EXECUTOR.execute(() -> handle(channel, remoteAddress, open, message));
+            executor.execute(() -> handle(channel, remoteAddress, open, message));
         } finally {
             ReferenceCountUtil.release(msg);
         }
@@ -98,7 +91,7 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
         super.channelInactive(ctx);
         // after the messages still queued for this connection
-        EXECUTOR.execute(() -> {
+        executor.execute(() -> {
             if (session != null && session.getSaved() != null) {
                 LOGGER.info("Inosat configuration of imei {} saved ({}), device {}",
                         session.getImei(), session.getSaved(), session.getDeviceId());
@@ -110,27 +103,29 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
     /** As the ConfigSaver: if the configuration was read to configure the unit, tell it to go to the TMService. */
     private static void configureAfterGet(long deviceId) {
         DataSource dataSource = Context.getDataManager().getDataSource();
-        try (Connection connection = dataSource.getConnection()) {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT 1 FROM bo_device_configure_after_get WHERE deviceid = ?")) {
-                statement.setLong(1, deviceId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return;
+        try {
+            try (Connection connection = dataSource.getConnection()) {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT 1 FROM bo_device_configure_after_get WHERE deviceid = ?")) {
+                    statement.setLong(1, deviceId);
+                    try (ResultSet resultSet = statement.executeQuery()) {
+                        if (!resultSet.next()) {
+                            return;
+                        }
                     }
                 }
+                if (!smsConfigured()) {
+                    LOGGER.warn("Device {} waits to be configured, but inosatconfig.smsUrl or serverAddress is not set",
+                            deviceId);
+                    return;
+                }
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "DELETE FROM bo_device_configure_after_get WHERE deviceid = ?")) {
+                    statement.setLong(1, deviceId);
+                    statement.executeUpdate();
+                }
             }
-            if (!smsConfigured()) {
-                LOGGER.warn("Device {} waits to be configured, but inosatconfig.smsUrl or serverAddress is not set",
-                        deviceId);
-                return;
-            }
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "DELETE FROM bo_device_configure_after_get WHERE deviceid = ?")) {
-                statement.setLong(1, deviceId);
-                statement.executeUpdate();
-            }
-            if (sendConfigurationSms(connection, deviceId,
+            if (sendConfigurationSms(dataSource, deviceId,
                     Context.getConfig().getInteger("inosattm.port", DEFAULT_TM_PORT))) {
                 LOGGER.info("Configuration SMS sent to device {}", deviceId);
             }
@@ -162,15 +157,17 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
     /**
      * Sends the technical SMS (4.x or ICP, from the device type) that makes the unit connect to this server on the
      * given port. False when the device does not exist; throws when the device type is missing or the gateway fails.
+     * No database connection is held while the gateway answers.
      */
-    static boolean sendConfigurationSms(Connection connection, long deviceId, int port) throws Exception {
+    static boolean sendConfigurationSms(DataSource dataSource, long deviceId, int port) throws Exception {
         String smsUrl = Context.getConfig().getString(Keys.INOSAT_CONFIG_SMS_URL);
         String server = ipv4(Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS)).getHostAddress();
         String phone;
         String apn;
         String deviceType;
-        try (PreparedStatement statement = connection.prepareStatement("SELECT phone, attributes->>'$.apn',"
-                + " attributes->>'$.deviceType' FROM tc_devices WHERE id = ?")) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT phone, attributes->>'$.apn',"
+                     + " attributes->>'$.deviceType' FROM tc_devices WHERE id = ?")) {
             statement.setLong(1, deviceId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
@@ -189,13 +186,22 @@ public class InosatConfigSaver extends ChannelInboundHandlerAdapter {
         String url = smsUrl + (smsUrl.contains("?") ? "&" : "?")
                 + "msisdn=" + URLEncoder.encode(phone, StandardCharsets.UTF_8)
                 + "&message=" + URLEncoder.encode(sms, StandardCharsets.UTF_8);
-        HttpResponse<String> response = HTTP.send(
-                HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
-                HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() / 100 != 2) {
-            throw new IllegalStateException("SMS gateway answered " + response.statusCode());
+        int status = get(url);
+        if (status / 100 != 2) {
+            throw new IllegalStateException("SMS gateway answered " + status);
         }
         return true;
+    }
+
+    /** The address has the gateway token, so the errors, which may quote it, are replaced by their type. */
+    static int get(String url) throws IOException, InterruptedException {
+        try {
+            return HTTP.send(
+                    HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode();
+        } catch (IOException | IllegalArgumentException e) {
+            throw new IOException("SMS gateway request failed: " + e.getClass().getName());
+        }
     }
 
     /** bo_device_details through the Traccar database. */

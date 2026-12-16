@@ -19,6 +19,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -338,6 +339,47 @@ public class InosatTachoDownloadTest {
         connection.close();
         assertEquals(0, connection.read(buffer));
         assertEquals(0, connection.read(buffer));
+    }
+
+    @Test
+    public void testConnectionStopsReadingWhenDownloadIsSlower() throws Exception {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        InosatTachoHandler.UnitConnection connection = new InosatTachoHandler.UnitConnection(channel);
+        int total = InosatTachoHandler.UnitConnection.HIGH_WATER_MARK + 1024;
+        for (int i = 0; i < total; i += 1024) {
+            assertTrue(channel.config().isAutoRead());
+            connection.receive(new byte[1024]);
+        }
+        assertFalse(channel.config().isAutoRead());
+        int read = 0;
+        while (read < total) {
+            read += connection.read(new byte[1024]);
+        }
+        assertEquals(total, read);
+        assertTrue(channel.config().isAutoRead());
+    }
+
+    @Test
+    public void testLongEscapeRun() {
+        byte[] data = new byte[200_000];
+        Arrays.fill(data, (byte) 0xFE);
+        data[data.length - 1] = (byte) 0xFF;
+        data[0] = 0; // an even number of escapes before the end byte
+        assertEquals(data.length - 1, InosatTachoMessage.nextEnd(data, false));
+        data[1] = 0; // an odd one, the end byte is data
+        assertEquals(-1, InosatTachoMessage.nextEnd(data, false));
+    }
+
+    @Test
+    public void testMessageWithoutEnd() {
+        connect();
+        input.add(message(0x54, 0x01));
+        for (int i = 0; i < 100; i++) {
+            input.add(new byte[1024]);
+        }
+        run();
+        assertTrue(log.stream().anyMatch(line -> line.startsWith("final 6 0 ") && line.contains("Message too long")));
+        assertEquals(35, input.size()); // the rest was not read
     }
 
 }
