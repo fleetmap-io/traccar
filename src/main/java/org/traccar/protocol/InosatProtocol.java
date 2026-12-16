@@ -11,9 +11,15 @@ public class InosatProtocol extends BaseProtocol {
         addServer(new TrackerServer(false, getName()) {
             @Override
             protected void addProtocolHandlers(PipelineBuilder pipeline) {
-                pipeline.addLast(new InosatTachoTunnel());
+                pipeline.addLast(new InosatTachoHandler());
                 pipeline.addLast(new InosatFrameDecoder());
                 pipeline.addLast(new InosatProtocolDecoder(InosatProtocol.this));
+            }
+
+            @Override
+            public void start() throws Exception {
+                super.start();
+                InosatTachoServer.start();
             }
         });
     }

@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
  *
  * A command is sent when it is published and the unit is connected, and after every end of route acknowledge;
  * then it is deleted from the hash and "delete" is published so the other receivers refresh too.
- * Commands starting with 99 open a tunnel to a tachograph download server, see InosatTachoTunnel; they are only
+ * Commands starting with 99 start a tachograph download, see InosatTachoHandler; they are only
  * started after an end of route, when the unit is waiting.
  */
 public final class InosatCommands {
@@ -134,7 +134,7 @@ public final class InosatCommands {
                 }
                 LOGGER.info("Inosat tacho command: unit {} {}", imei, command);
                 delete(imei);
-                InosatTachoTunnel.open(unit.channel, bytes, unit.open);
+                InosatTachoHandler.start(unit.channel, bytes, unit.open);
                 return;
             }
             LOGGER.info("Inosat command sent: unit {} {}", imei, command);

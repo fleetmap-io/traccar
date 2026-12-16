@@ -162,11 +162,7 @@ public class InosatTachoDownloadTest {
     private boolean cardUpdateFails;
 
     private void run() {
-        new InosatTachoDownload(unit, reader, storage).run();
-    }
-
-    private void connect() {
-        input.add(icp ? InosatTachoTunnel.openMessage(10, TEMP_ID) : InosatTachoTunnel.message(9, TEMP_ID));
+        new InosatTachoDownload(unit, reader, storage, icp ? 10 : 9, TEMP_ID, icp).run();
     }
 
     /** A message from the unit: the type and what follows it at the offsets the server reads. */
@@ -188,7 +184,6 @@ public class InosatTachoDownloadTest {
     }
 
     private void download() {
-        connect();
         input.add(message(0x54, 0x01));
         input.add(message(0x50, 0x02, 0));
         input.add(message(0x50, 0x04, 2, 0xA0, 0xFF));
@@ -241,7 +236,6 @@ public class InosatTachoDownloadTest {
 
     @Test
     public void testAuthenticationFailed() {
-        connect();
         input.add(message(0x54, 0x01));
         input.add(message(0x50, 0x02, 0));
         input.add(message(0x50, 0x0E, 0));
@@ -254,7 +248,6 @@ public class InosatTachoDownloadTest {
 
     @Test
     public void testSessionNotOpened() {
-        connect();
         input.add(message(0x54, 0x00));
         run();
         assertEquals("final 6 0 Session not opened 0000", log.get(log.size() - 1));
@@ -262,9 +255,8 @@ public class InosatTachoDownloadTest {
 
     @Test
     public void testTimeout() {
-        connect();
         run();
-        assertEquals("final 6 0 read 2 ts: N lastSent: FE-09-00-00-55-5C-FF Unable to read data from the transport"
+        assertEquals("final 6 0 read 1 ts: N lastSent: FE-09-00-00-55-5C-FF Unable to read data from the transport"
                 + " connection: Connection timed out. 0000", log.get(log.size() - 1));
     }
 
@@ -272,13 +264,10 @@ public class InosatTachoDownloadTest {
     public void testInstallation() {
         download = false;
         installation = 5;
-        connect();
         input.add(message(0x54, 0x01));
         run();
-        connect();
         input.add(message(0x54, 0x00));
         run();
-        connect();
         input.add(new byte[0]);
         run();
         assertEquals(Arrays.asList("5 true Instalation OK", "5 false Failed to open Tacho session",
@@ -286,10 +275,8 @@ public class InosatTachoDownloadTest {
     }
 
     @Test
-    public void testNotTacho() {
-        input.add("GET / HTTP/1.1\r\n".getBytes(StandardCharsets.US_ASCII));
-        run();
-        input.add(new byte[0]); // health check
+    public void testUnknownId() {
+        download = false;
         run();
         assertEquals(Collections.emptyList(), sent);
         assertEquals(Collections.emptyList(), log);
@@ -297,9 +284,8 @@ public class InosatTachoDownloadTest {
 
     @Test
     public void testCommands() {
-        byte[] ip = {(byte) 192, 0, 2, 1};
-        assertEquals("99-C0-00-02-01-23-86-09-11-71", InosatTachoServer.command(ip, 9094, 1, DETAILS_ID));
-        assertEquals("99-C0-00-02-01-23-86-0A-11-71", InosatTachoServer.command(ip, 9094, 22, DETAILS_ID));
+        assertEquals("99-00-00-00-00-00-00-09-11-71", InosatTachoServer.command(1, DETAILS_ID));
+        assertEquals("99-00-00-00-00-00-00-0A-11-71", InosatTachoServer.command(22, DETAILS_ID));
         InosatTachoDownload.Request request = new InosatTachoDownload.Request(1, "V", 2, 3,
                 LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2026, 1, 31, 0, 0),
                 new boolean[] {true, true, true, true, true, false});
@@ -388,6 +374,14 @@ public class InosatTachoDownloadTest {
         }
         assertEquals(total, read);
         assertTrue(channel.config().isAutoRead());
+
+        // a download that ends with the channel paused does not leave it paused
+        connection.receive(new byte[total]);
+        assertFalse(channel.config().isAutoRead());
+        connection.finish();
+        assertTrue(channel.config().isAutoRead());
+        connection.receive(new byte[total]);
+        assertTrue(channel.config().isAutoRead());
     }
 
     @Test
@@ -403,7 +397,6 @@ public class InosatTachoDownloadTest {
 
     @Test
     public void testMessageWithoutEnd() {
-        connect();
         input.add(message(0x54, 0x01));
         for (int i = 0; i < 100; i++) {
             input.add(new byte[1024]);
