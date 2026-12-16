@@ -12,6 +12,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ObjectCannedACL;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
+import java.nio.charset.Charset;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -38,6 +39,9 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
     private static final Logger LOGGER = LoggerFactory.getLogger(InosatTachoServer.class);
 
     static final int DEFAULT_PORT = 9094;
+
+    /** The MySQL latin1 is windows-1252. */
+    private static final Charset LATIN1 = Charset.forName("windows-1252");
 
     private static final int QUECLINK_DEVICE_TYPE = 37;
     private static final int ICP_DEVICE_TYPE = 22;
@@ -588,9 +592,14 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
         execute("CALL tacho_last_download(?)", icc);
         if (card != null) {
             execute("UPDATE tacho_remotedownload_card SET number=?, country=?, company=?, expiration=?"
-                    + " WHERE icc=?", card.getNumber(), card.getCountry(), card.getCompany(), card.getExpiryDate(),
-                    icc);
+                    + " WHERE icc=?", latin1(card.getNumber()), latin1(card.getCountry()),
+                    latin1(card.getCompany()), card.getExpiryDate(), icc);
         }
+    }
+
+    /** "?" for what the latin1 columns cannot store, as the C#: MySQL would refuse the update. */
+    static String latin1(String value) {
+        return value == null ? null : new String(value.getBytes(LATIN1), LATIN1);
     }
 
     // JDBC helpers

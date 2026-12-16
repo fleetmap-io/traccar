@@ -313,6 +313,26 @@ public class InosatTachoDownloadTest {
     }
 
     @Test
+    public void testCardCompanyWithAccents() {
+        assertEquals("TRA\u00c7O, LDA", company(1, 0xC7));
+        assertEquals("TRA\u00c7O, LDA", company(0, 0xC7)); // unknown code page
+        assertEquals("TRA\u0158O, LDA", company(2, 0xD8));
+        assertEquals("TRA\u00c7O", InosatTachoServer.latin1("TRA\u00c7O"));
+        assertEquals("TRA?O", InosatTachoServer.latin1("TRA\u0158O"));
+        assertNull(InosatTachoServer.latin1(null));
+    }
+
+    private static String company(int codePage, int letter) {
+        byte[] card = new byte[200];
+        Arrays.fill(card, 69, 104, (byte) ' ');
+        byte[] company = "TRA_O, LDA".getBytes(StandardCharsets.US_ASCII);
+        company[3] = (byte) letter;
+        System.arraycopy(company, 0, card, 69, company.length);
+        card[68] = (byte) codePage;
+        return InosatTachoDownload.cardDetails(card).getCompany();
+    }
+
+    @Test
     public void testConnection() throws Exception {
         EmbeddedChannel channel = new EmbeddedChannel();
         InosatTachoHandler.UnitConnection connection = new InosatTachoHandler.UnitConnection(channel);
