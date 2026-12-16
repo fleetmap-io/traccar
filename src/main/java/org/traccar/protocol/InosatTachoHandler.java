@@ -4,9 +4,10 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
-import io.netty.handler.timeout.IdleStateEvent;
+import io.netty.util.AttributeKey;
 import io.netty.util.ReferenceCountUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,14 +24,25 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * One thread per connection, as the TachoServer: the download waits for the unit, the card reader and the database.
- * The network side only queues what it receives.
+ * Tachograph downloads on the connection of an Inosat unit, started by a "99" command:
+ * 99-ip(4)-port(2)-protocol(1)-tempid(2). The address is from when the download was made by another server, it is
+ * not used.
+ *
+ * As a pipeline handler (first of the protocol handlers) it gives the unit bytes to the download while there is one,
+ * and passes them on to the frame decoder otherwise. The unit connection stays open when the download ends.
+ *
+ * One thread per download, as the TachoServer: it waits for the unit, the card reader and the database. The network
+ * side only queues what it receives.
  */
 public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InosatTachoHandler.class);
 
-    /** The downloads at the same time are less than 10; above this the connection is refused. */
+    private static final AttributeKey<UnitConnection> DOWNLOAD = AttributeKey.valueOf("inosatTachoDownload");
+
+    private static final int COMMAND_LENGTH = 10;
+
+    /** The downloads at the same time are less than 10; above this they are refused, and launched again later. */
     private static final int MAX_THREADS = 100;
 
     private static final ExecutorService EXECUTOR = new ThreadPoolExecutor(
@@ -40,67 +52,66 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
                 return thread;
             });
 
-    private UnitConnection connection;
-
-    @Override
-    public void channelActive(ChannelHandlerContext ctx) throws Exception {
-        super.channelActive(ctx);
-        InosatTachoServer server = InosatTachoServer.getInstance();
-        Channel channel = ctx.channel();
-        if (server == null) {
-            LOGGER.warn("Inosat tacho connection refused, tacho is off");
-            channel.close();
-            return;
-        }
-        UnitConnection unit = new UnitConnection(channel);
-        connection = unit;
-        try {
-            EXECUTOR.execute(() -> {
-                try {
-                    new InosatTachoDownload(unit, server.getClient(), server).run();
-                } finally {
-                    channel.close();
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            LOGGER.warn("Inosat tacho connection refused, {} already open", MAX_THREADS);
-            channel.close();
-        }
-    }
-
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        UnitConnection connection = ctx.channel().attr(DOWNLOAD).get();
+        if (connection == null) {
+            ctx.fireChannelRead(msg);
+            return;
+        }
         try {
-            if (connection != null) {
-                connection.receive(ByteBufUtil.getBytes((ByteBuf) msg));
-            }
+            connection.receive(ByteBufUtil.getBytes((ByteBuf) msg));
         } finally {
             ReferenceCountUtil.release(msg);
         }
     }
 
-    @Override
-    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-        if (connection != null) {
-            connection.close();
+    /** Starts the download of a "99" command. Errors are logged, the unit connection is not affected. */
+    static void start(Channel device, byte[] command, boolean openProtocol) {
+        InosatTachoServer server = InosatTachoServer.getInstance();
+        if (server == null) {
+            LOGGER.warn("Inosat tacho command ignored, tacho is off");
+            return;
         }
-        super.channelInactive(ctx);
+        start(device, command, openProtocol, server.getClient(), server);
     }
 
-    /** No server.timeout here: a download waits for the unit as long as its own read timeout says. */
-    @Override
-    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
-        if (!(evt instanceof IdleStateEvent)) {
-            super.userEventTriggered(ctx, evt);
+    static void start(Channel device, byte[] command, boolean openProtocol,
+            InosatTachoDownload.CardReader cardReader, InosatTachoDownload.Storage storage) {
+        if (command.length < COMMAND_LENGTH) {
+            LOGGER.error("Inosat tacho command too short: {} bytes", command.length);
+            return;
+        }
+        int protocol = command[7] & 0xFF;
+        int tempId = (command[8] & 0xFF) << 8 | (command[9] & 0xFF);
+        UnitConnection connection = new UnitConnection(device);
+        if (!device.attr(DOWNLOAD).compareAndSet(null, connection)) {
+            LOGGER.warn("Inosat tacho command {} ignored, the unit already has a download", tempId);
+            return;
+        }
+        ChannelFutureListener closeListener = future -> connection.close();
+        device.closeFuture().addListener(closeListener);
+        InosatTachoDownload download = new InosatTachoDownload(
+                connection, cardReader, storage, protocol, tempId, openProtocol);
+        try {
+            EXECUTOR.execute(() -> {
+                try {
+                    download.run();
+                } finally {
+                    finish(device, connection, closeListener);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            LOGGER.warn("Inosat tacho command {} refused, {} downloads already running", tempId, MAX_THREADS);
+            finish(device, connection, closeListener);
         }
     }
 
-    @Override
-    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        if (connection != null) {
-            connection.fail(cause);
-        }
-        ctx.close();
+    /** Back to the normal protocol. */
+    private static void finish(Channel device, UnitConnection connection, ChannelFutureListener closeListener) {
+        device.closeFuture().removeListener(closeListener);
+        device.attr(DOWNLOAD).set(null);
+        connection.finish();
     }
 
     /**
@@ -118,7 +129,8 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
         private final BlockingQueue<Object> queue = new LinkedBlockingQueue<>();
         private byte[] pending = new byte[0];
         private int queued;
-        /** Until the download sets its own: the tunnel sends the first message as soon as it connects. */
+        private boolean finished;
+        /** Until the download sets its own. */
         private int readTimeout = InosatTachoDownload.UNIT_CONNECTION_TIMEOUT;
 
         UnitConnection(Channel channel) {
@@ -126,6 +138,9 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
         }
 
         synchronized void receive(byte[] data) {
+            if (finished) {
+                return;
+            }
             queue.add(data);
             queued += data.length;
             if (queued > HIGH_WATER_MARK) {
@@ -144,8 +159,10 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
             queue.add(CLOSED);
         }
 
-        void fail(Throwable cause) {
-            queue.add(cause);
+        /** The channel goes on without the download, so it must not stay paused. */
+        synchronized void finish() {
+            finished = true;
+            channel.config().setAutoRead(true);
         }
 
         @Override
@@ -160,11 +177,6 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
                 if (item == CLOSED) {
                     queue.add(CLOSED);
                     return 0;
-                }
-                if (item instanceof Throwable) {
-                    queue.add(CLOSED);
-                    throw new IOException(
-                            "Unable to read data from the transport connection: " + reason((Throwable) item));
                 }
                 pending = (byte[]) item;
                 taken(pending);
@@ -200,11 +212,6 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
                 Thread.currentThread().interrupt();
                 throw new IOException(e);
             }
-        }
-
-        private static String reason(Throwable cause) {
-            String message = String.valueOf(cause.getMessage());
-            return message.contains("reset") ? "Connection reset by peer." : message;
         }
 
         @Override

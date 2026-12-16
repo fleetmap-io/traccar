@@ -250,10 +250,9 @@ public class InosatTachoDownload {
     private String lastSent;
 
     private int id;
-    private int tempIdFromUnit;
-    private int firmwareVersion;
-    private int unitProtocolVersion = 9;
-    private boolean icp;
+    private final int tempId;
+    private final int unitProtocolVersion;
+    private final boolean icp;
     private Request request = new Request(0, "", 0, 0,
             LocalDateTime.of(1, 1, 1, 0, 0), LocalDateTime.of(1, 1, 1, 0, 0), new boolean[6]);
     private String entityIdentifier = "";
@@ -274,10 +273,15 @@ public class InosatTachoDownload {
     private final ByteArrayOutputStream fileVehicle = new ByteArrayOutputStream();
     private final ByteArrayOutputStream fileCard = new ByteArrayOutputStream();
 
-    public InosatTachoDownload(Unit unit, CardReader cardReader, Storage storage) {
+    /** The protocol version and the temporary id are the ones of the 99 command; icp is the framing of the unit. */
+    public InosatTachoDownload(
+            Unit unit, CardReader cardReader, Storage storage, int unitProtocolVersion, int tempId, boolean icp) {
         this.unit = unit;
         this.cardReader = cardReader;
         this.storage = storage;
+        this.unitProtocolVersion = unitProtocolVersion;
+        this.tempId = tempId;
+        this.icp = icp;
     }
 
     public int getId() {
@@ -285,7 +289,7 @@ public class InosatTachoDownload {
     }
 
     public int getTempId() {
-        return tempIdFromUnit;
+        return tempId;
     }
 
     private String logId() {
@@ -295,19 +299,12 @@ public class InosatTachoDownload {
     /** Run, without closing the connection. */
     public void run() {
         try {
-            receiveFirstFromUnit();
-            if (unitBytes <= 0) {
-                return; // health check
-            }
-            readTempId();
-            LOGGER.info("{}#TempID From Unit:{}", logId(), tempIdFromUnit);
-            if (tempIdFromUnit <= 0) {
-                LOGGER.warn("{}Bad tempID:{}", logId(), tempIdFromUnit);
+            if (tempId <= 0) {
+                LOGGER.warn("{}Bad tempID:{}", logId(), tempId);
                 return;
             }
-            id = storage.detailsId(tempIdFromUnit);
-            LOGGER.info("{}#id: {} #unitProtocolVersion:{} #firmwareVersion:{}",
-                    logId(), id, unitProtocolVersion, firmwareVersion);
+            id = storage.detailsId(tempId);
+            LOGGER.info("{}#TempID:{} #id: {} #unitProtocolVersion:{}", logId(), tempId, id, unitProtocolVersion);
             if (id <= 0) {
                 if (validateInstallation()) {
                     return;
@@ -327,30 +324,6 @@ public class InosatTachoDownload {
         unitBytes = unit.read(unitData);
     }
 
-    /** getTempIdFromUnit and getTempIdFromUnitICP, on the whole read buffer as in the C#. */
-    private void readTempId() {
-        try {
-            if ((unitData[0] & 0xFF) == 0x0F && (unitData[1] & 0xFF) == 0x0F) {
-                icp = true;
-                int end = InosatTachoMessage.nextEnd(unitData, true);
-                byte[] header = InosatTachoMessage.unescape(range(unitData, end + 1), true);
-                byte[] message = tail(header, 10);
-                tempIdFromUnit = (message[0] & 0xFF) | (message[1] & 0xFF) << 8;
-                firmwareVersion = (message[2] & 0xFF) | (message[3] & 0xFF) << 8;
-                unitProtocolVersion = header[0] & 0xFF;
-                return;
-            }
-            int end = InosatTachoMessage.nextEnd(unitData, false);
-            byte[] header = InosatTachoMessage.unescape(range(unitData, end + 1), false);
-            byte[] message = tail(header, 15);
-            tempIdFromUnit = (message[0] & 0xFF) << 8 | (message[1] & 0xFF);
-            firmwareVersion = (message[2] & 0xFF) << 8 | (message[3] & 0xFF);
-            unitProtocolVersion = message[5] & 0xFF;
-        } catch (RuntimeException e) {
-            LOGGER.warn("{}Cannot get tempId from:{}", icp ? "[ICP] " : "", InosatTachoMessage.hex(unitData), e);
-        }
-    }
-
     /** GetRange(0, count): throws when count is negative, as the C# with no end byte. */
     private static byte[] range(byte[] data, int count) {
         if (count < 0) {
@@ -361,15 +334,9 @@ public class InosatTachoDownload {
         return result;
     }
 
-    private static byte[] tail(byte[] data, int from) {
-        byte[] result = new byte[data.length - from];
-        System.arraycopy(data, from, result, 0, result.length);
-        return result;
-    }
-
     /** InstallationValidator.Validate: the connection was to check the installation of a unit. */
     private boolean validateInstallation() throws Exception {
-        int deviceId = storage.installationDeviceId(tempIdFromUnit);
+        int deviceId = storage.installationDeviceId(tempId);
         if (deviceId <= 0) {
             return false;
         }

@@ -30,15 +30,13 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The TachoServer timers and its database, S3 and command code, ported from TachoDownloadRequestWatcher,
- * DownloadsLauncher, InstallationValidator and TachoDownloadHelper. It starts with the {@link InosatTachoProtocol},
- * so only where inosattacho.port is set: it must not run while another TachoServer does, or both create and launch
- * the same downloads.
+ * DownloadsLauncher, InstallationValidator and TachoDownloadHelper. It starts with the Inosat
+ * protocols, only where inosattacho.enabled is set: it must not run in two servers, or both create and launch the
+ * same downloads.
  */
 public final class InosatTachoServer implements InosatTachoDownload.Storage {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InosatTachoServer.class);
-
-    static final int DEFAULT_PORT = 9094;
 
     /** The MySQL latin1 is windows-1252. */
     private static final Charset LATIN1 = Charset.forName("windows-1252");
@@ -62,6 +60,7 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    private static boolean started;
     private static volatile InosatTachoServer instance;
 
     private final InosatTachoClient client;
@@ -79,18 +78,18 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
         this.bucket = bucket;
     }
 
-    /** Once, from the protocol. Configuration errors are logged and leave the tacho part off. */
+    /** Once, for all the Inosat protocols. Configuration errors are logged and leave the tacho part off. */
     static synchronized void start() {
-        if (instance != null) {
+        if (started || !Context.getConfig().getBoolean(Keys.INOSAT_TACHO_ENABLED)) {
             return;
         }
+        started = true;
         String url = Context.getConfig().getString(Keys.INOSAT_TACHO_CLIENT_URL);
         String bucket = Context.getConfig().getString(Keys.INOSAT_TACHO_BUCKET);
         if (url == null || url.isEmpty() || bucket == null || bucket.isEmpty()) {
             LOGGER.error("Inosat tacho is off: inosattacho.clientUrl or inosattacho.bucket is not set");
             return;
         }
-        InosatCommands.start();
         try {
             InosatTachoServer server = new InosatTachoServer(url, bucket);
             server.schedule();
@@ -362,24 +361,21 @@ public final class InosatTachoServer implements InosatTachoDownload.Storage {
     }
 
     /**
-     * SendCommandToReceiver: 99-ip-ip-ip-ip-port-port-protocol-tempid-tempid in the commands queue. The unit's
-     * connection is tunnelled to this address by {@link InosatTachoTunnel}.
+     * SendCommandToReceiver: 99-ip-ip-ip-ip-port-port-protocol-tempid-tempid in the commands queue, see
+     * {@link InosatTachoHandler}. The address is not used, it is sent as zeros.
      */
     private static void sendCommand(String imei, int id, int deviceType) throws Exception {
         InosatCommands commands = InosatCommands.getInstance();
         if (commands == null) {
             throw new IllegalStateException("Inosat commands are off");
         }
-        byte[] ip = InosatConfigSaver.ipv4(
-                Context.getConfig().getString(Keys.INOSAT_CONFIG_SERVER_ADDRESS)).getAddress();
-        commands.publish(imei, command(ip, Context.getConfig().getInteger("inosattacho.port", DEFAULT_PORT),
-                deviceType, id));
+        commands.publish(imei, command(deviceType, id));
     }
 
-    static String command(byte[] ip, int port, int deviceType, int id) {
+    static String command(int deviceType, int id) {
         int tempId = id % 65535;
-        return InosatTachoMessage.hex(new byte[] {(byte) 0x99, ip[0], ip[1], ip[2], ip[3],
-            (byte) (port / 256), (byte) (port % 256), (byte) (deviceType == ICP_DEVICE_TYPE ? 0x0A : 0x09),
+        return InosatTachoMessage.hex(new byte[] {(byte) 0x99, 0, 0, 0, 0, 0, 0,
+            (byte) (deviceType == ICP_DEVICE_TYPE ? 0x0A : 0x09),
             (byte) (tempId / 256), (byte) (tempId % 256)});
     }
 
