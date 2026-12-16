@@ -4,6 +4,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.util.AttributeKey;
@@ -88,7 +89,8 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
             LOGGER.warn("Inosat tacho command {} ignored, the unit already has a download", tempId);
             return;
         }
-        device.closeFuture().addListener(future -> connection.close());
+        ChannelFutureListener closeListener = future -> connection.close();
+        device.closeFuture().addListener(closeListener);
         InosatTachoDownload download = new InosatTachoDownload(
                 connection, cardReader, storage, protocol, tempId, openProtocol);
         try {
@@ -96,17 +98,18 @@ public class InosatTachoHandler extends ChannelInboundHandlerAdapter {
                 try {
                     download.run();
                 } finally {
-                    finish(device, connection);
+                    finish(device, connection, closeListener);
                 }
             });
         } catch (RejectedExecutionException e) {
             LOGGER.warn("Inosat tacho command {} refused, {} downloads already running", tempId, MAX_THREADS);
-            finish(device, connection);
+            finish(device, connection, closeListener);
         }
     }
 
     /** Back to the normal protocol. */
-    private static void finish(Channel device, UnitConnection connection) {
+    private static void finish(Channel device, UnitConnection connection, ChannelFutureListener closeListener) {
+        device.closeFuture().removeListener(closeListener);
         device.attr(DOWNLOAD).set(null);
         connection.finish();
     }
