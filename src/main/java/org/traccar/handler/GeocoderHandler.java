@@ -74,6 +74,7 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                 if (geocoderReuseDistance != 0) {
                     Position lastPosition = identityManager.getLastPosition(position.getDeviceId());
                     if (lastPosition != null && lastPosition.getAddress() != null
+                            && !lastPosition.getAddress().replace(",", "").isBlank()
                             && position.getDouble(Position.KEY_DISTANCE) <= geocoderReuseDistance) {
                         if (statisticsManager != null) {
                             statisticsManager.registerGeocoderAddressReuse();
