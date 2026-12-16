@@ -38,7 +38,7 @@ public final class InosatCommands {
     private static final long RECONNECT_DELAY = 10_000;
 
     private static boolean started;
-    private static InosatCommands instance;
+    private static volatile InosatCommands instance;
 
     private final JedisPool pool;
     /** Redis calls block, so they and the sends run here, one at a time, never on the Netty threads. */
@@ -109,6 +109,14 @@ public final class InosatCommands {
     /** Sends the pending command of a unit, if any; plotReceived means right after an end of route. */
     public void trySend(String imei, boolean plotReceived) {
         executor.execute(() -> send(imei, plotReceived));
+    }
+
+    /** Queues a command, as alblambda commands/send: "AA-BB-..." in the hash, then the IMEI on the channel. */
+    public void publish(String imei, String command) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.hset(KEY, imei, command);
+            jedis.publish(KEY, imei);
+        }
     }
 
     private void send(String imei, boolean plotReceived) {

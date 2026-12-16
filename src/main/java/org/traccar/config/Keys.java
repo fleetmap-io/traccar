@@ -41,6 +41,34 @@ public final class Keys {
             "inosat.redis", String.class);
 
     /**
+     * SMS gateway URL for the Inosat configuration SMS, with its token, e.g. https://host/gateway/?token=...; the
+     * msisdn and message parameters are added. Without it no SMS is sent after a configuration read.
+     */
+    public static final ConfigKey INOSAT_CONFIG_SMS_URL = new ConfigKey(
+            "inosatconfig.smsUrl", String.class);
+
+    /**
+     * Public name (or IPv4 address) of this server. It is resolved each time and the IPv4 address is sent to Inosat
+     * units in the configuration SMS and used in the tachograph commands: after a configuration read
+     * (inosatconfig) the unit is sent to the inosattm port to be configured, and a unit without a saved
+     * configuration (inosattm) is sent to the inosatconfig port to have it read.
+     */
+    public static final ConfigKey INOSAT_CONFIG_SERVER_ADDRESS = new ConfigKey(
+            "inosatconfig.serverAddress", String.class);
+
+    /**
+     * Address of the card reader server used by the tachograph downloads. Without it the tacho part is off.
+     */
+    public static final ConfigKey INOSAT_TACHO_CLIENT_URL = new ConfigKey(
+            "inosattacho.clientUrl", String.class);
+
+    /**
+     * S3 bucket of the downloaded tachograph files. Without it the tacho part is off.
+     */
+    public static final ConfigKey INOSAT_TACHO_BUCKET = new ConfigKey(
+            "inosattacho.bucket", String.class);
+
+    /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
      */
     public static final ConfigKey SERVER_TIMEOUT = new ConfigKey(
