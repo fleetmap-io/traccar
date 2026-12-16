@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -659,7 +660,12 @@ public class InosatTachoDownload {
         byte[] content = (VEHICLE.equals(request.type) ? fileVehicle : fileCard).toByteArray();
         s3id = storage.putObject(String.valueOf(request.entityId), fileName, content);
         finalStatus(FINISHED, DONE, "Success", null);
-        storage.downloaded(icc, cardDetails);
+        try {
+            storage.downloaded(icc, cardDetails);
+        } catch (Exception e) {
+            // only information about the card: the download is already done
+            LOGGER.warn("{}Failed to update the card details", logId(), e);
+        }
     }
 
     private void sendSessionOpen() throws IOException {
@@ -717,7 +723,7 @@ public class InosatTachoDownload {
             date(bytes, 56);
             date(bytes, 60);
             String expiryDate = date(bytes, 64);
-            String company = trimEnd(text(bytes, 69, 35));
+            String company = trimEnd(name(bytes, 68));
             String prefix = text(bytes, 140, 2);
             String country = "es".equals(prefix) ? "Spain" : prefix;
             return new CardDetails(number, expiryDate, company, country);
@@ -732,6 +738,16 @@ public class InosatTachoDownload {
             throw new ArrayIndexOutOfBoundsException();
         }
         return new String(bytes, offset, length, StandardCharsets.UTF_8);
+    }
+
+    /** Name of the tachograph regulation: the code page (the ISO 8859 part number) and 35 characters. */
+    private static String name(byte[] bytes, int offset) {
+        if (offset + 36 > bytes.length) {
+            throw new ArrayIndexOutOfBoundsException();
+        }
+        String charset = "ISO-8859-" + (bytes[offset] & 0xFF);
+        return new String(bytes, offset + 1, 35,
+                Charset.isSupported(charset) ? Charset.forName(charset) : StandardCharsets.ISO_8859_1);
     }
 
     private static String trimEnd(String s) {

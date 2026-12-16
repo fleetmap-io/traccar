@@ -153,8 +153,13 @@ public class InosatTachoDownloadTest {
         @Override
         public void downloaded(String icc, InosatTachoDownload.CardDetails cardDetails) {
             log.add("downloaded " + icc + " " + (cardDetails != null));
+            if (cardUpdateFails) {
+                throw new IllegalStateException("card update");
+            }
         }
     };
+
+    private boolean cardUpdateFails;
 
     private void run() {
         new InosatTachoDownload(unit, reader, storage).run();
@@ -214,6 +219,12 @@ public class InosatTachoDownloadTest {
                 "FE-09-00-00-51-00-90-01-11-D8-FF",
                 "FE-09-00-00-52-03-00-B9-55-69-00-46-7D-69-01-8E-FF",
                 "FE-09-00-00-54-5D-FF"), sent);
+    }
+
+    @Test
+    public void testCardUpdateFailureKeepsDownloadDone() {
+        cardUpdateFails = true;
+        download();
     }
 
     @Test
@@ -310,6 +321,26 @@ public class InosatTachoDownloadTest {
         assertEquals("2026-01-01", details.getExpiryDate());
         assertEquals("Company", details.getCompany());
         assertEquals("Spain", details.getCountry());
+    }
+
+    @Test
+    public void testCardCompanyWithAccents() {
+        assertEquals("TRA\u00c7O, LDA", company(1, 0xC7));
+        assertEquals("TRA\u00c7O, LDA", company(0, 0xC7)); // unknown code page
+        assertEquals("TRA\u0158O, LDA", company(2, 0xD8));
+        assertEquals("TRA\u00c7O", InosatTachoServer.latin1("TRA\u00c7O"));
+        assertEquals("TRA?O", InosatTachoServer.latin1("TRA\u0158O"));
+        assertNull(InosatTachoServer.latin1(null));
+    }
+
+    private static String company(int codePage, int letter) {
+        byte[] card = new byte[200];
+        Arrays.fill(card, 69, 104, (byte) ' ');
+        byte[] company = "TRA_O, LDA".getBytes(StandardCharsets.US_ASCII);
+        company[3] = (byte) letter;
+        System.arraycopy(company, 0, card, 69, company.length);
+        card[68] = (byte) codePage;
+        return InosatTachoDownload.cardDetails(card).getCompany();
     }
 
     @Test
