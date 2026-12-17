@@ -57,9 +57,9 @@ jobs:
         FORWARD_AMQP_USERNAME: ${{ secrets.FORWARD_AMQP_USERNAME }}
         FORWARD_AMQP_PASSWORD: ${{ secrets.FORWARD_AMQP_PASSWORD }}
         GEOCODER_FALLBACK_KEY: ${{ secrets.GEOCODER_FALLBACK_KEY }}
-        INOSAT_REDIS: ${{ secrets.INOSAT_REDIS }}
-        INOSATCONFIG_SMS_URL: ${{ secrets.INOSATCONFIG_SMS_URL }}
-        INOSATTACHO_CLIENT_URL: ${{ secrets.INOSATTACHO_CLIENT_URL }}
+        TASONI_REDIS: ${{ secrets.TASONI_REDIS }}
+        TASONICONFIG_SMS_URL: ${{ secrets.TASONICONFIG_SMS_URL }}
+        TASONITACHO_CLIENT_URL: ${{ secrets.TASONITACHO_CLIENT_URL }}
       run: |
         echo "Environment=DATABASE_PASSWORD=${{ secrets.DB_PASSWORD }}" >> ./setup/traccar.service
         echo "Environment=DOMAIN=${{ vars.DOMAIN }}" >> ./setup/traccar.service
@@ -84,26 +84,26 @@ jobs:
         echo "Environment=LOGGER_CONSOLE=false" >> ./setup/traccar.service
         echo "Environment=WEB_PORT=80" >> ./setup/traccar.service
         echo "Environment=WATCHDOG_USEC=60" >> ./setup/traccar.service
-        # inosat units; a port still taken by another process is logged and left off, traccar starts anyway
-        echo "Environment=INOSAT_PORT=9090" >> ./setup/traccar.service
-        echo "Environment=INOSAT_SOURCE=direct_traccar" >> ./setup/traccar.service
-        echo "Environment=INOSATOPEN_PORT=9095" >> ./setup/traccar.service
-        echo "Environment=INOSATOPEN_SOURCE=direct_traccar_icp" >> ./setup/traccar.service
+        # tasoni units; a port still taken by another process is logged and left off, traccar starts anyway
+        echo "Environment=TASONI_PORT=9090" >> ./setup/traccar.service
+        echo "Environment=TASONI_SOURCE=direct_traccar" >> ./setup/traccar.service
+        echo "Environment=TASONIOPEN_PORT=9095" >> ./setup/traccar.service
+        echo "Environment=TASONIOPEN_SOURCE=direct_traccar_icp" >> ./setup/traccar.service
         # the password is percent-encoded in the url and systemd reads % as a specifier, so it is doubled
-        echo "Environment=INOSAT_REDIS=${INOSAT_REDIS//%/%%}" >> ./setup/traccar.service
-        # configuration reads (inosatconfig, replaces the ConfigSaver) and configuration (inosattm, replaces the
-        # TMService); the SMS between them carries the IPv4 that INOSATCONFIG_SERVER_ADDRESS resolves to,
-        # no SMS without it and INOSATCONFIG_SMS_URL
-        echo "Environment=INOSATCONFIG_PORT=9092" >> ./setup/traccar.service
-        echo "Environment=INOSATCONFIG_TIMEOUT=60" >> ./setup/traccar.service
-        echo "Environment=INOSATTM_PORT=9091" >> ./setup/traccar.service
-        echo "Environment=INOSATTM_TIMEOUT=60" >> ./setup/traccar.service
-        echo "Environment=INOSATCONFIG_SERVER_ADDRESS=gps.pinme.io" >> ./setup/traccar.service
-        echo "Environment=INOSATCONFIG_SMS_URL=${INOSATCONFIG_SMS_URL//%/%%}" >> ./setup/traccar.service
+        echo "Environment=TASONI_REDIS=${TASONI_REDIS//%/%%}" >> ./setup/traccar.service
+        # configuration reads (tasoniconfig, replaces the ConfigSaver) and configuration (tasonitm, replaces the
+        # TMService); the SMS between them carries the IPv4 that TASONICONFIG_SERVER_ADDRESS resolves to,
+        # no SMS without it and TASONICONFIG_SMS_URL
+        echo "Environment=TASONICONFIG_PORT=9092" >> ./setup/traccar.service
+        echo "Environment=TASONICONFIG_TIMEOUT=60" >> ./setup/traccar.service
+        echo "Environment=TASONITM_PORT=9091" >> ./setup/traccar.service
+        echo "Environment=TASONITM_TIMEOUT=60" >> ./setup/traccar.service
+        echo "Environment=TASONICONFIG_SERVER_ADDRESS=gps.pinme.io" >> ./setup/traccar.service
+        echo "Environment=TASONICONFIG_SMS_URL=${TASONICONFIG_SMS_URL//%/%%}" >> ./setup/traccar.service
         # tachograph downloads (replaces the TachoServer): only in one server, or both launch the same downloads
-        echo "Environment=INOSATTACHO_ENABLED=true" >> ./setup/traccar.service
-        echo "Environment=INOSATTACHO_CLIENT_URL=${INOSATTACHO_CLIENT_URL//%/%%}" >> ./setup/traccar.service
-        echo "Environment=INOSATTACHO_BUCKET=tacho-prod-v2" >> ./setup/traccar.service
+        echo "Environment=TASONITACHO_ENABLED=true" >> ./setup/traccar.service
+        echo "Environment=TASONITACHO_CLIENT_URL=${TASONITACHO_CLIENT_URL//%/%%}" >> ./setup/traccar.service
+        echo "Environment=TASONITACHO_BUCKET=tacho-prod-v2" >> ./setup/traccar.service
 
     - name: Build installers
       working-directory: ./setup
