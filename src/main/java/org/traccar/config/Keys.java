@@ -27,53 +27,53 @@ public final class Keys {
             ".timeout", Integer.class);
 
     /**
-     * Value of the "source" attribute added to every position of the protocol (used by inosat, to tell which
+     * Value of the "source" attribute added to every position of the protocol (used by tasoni, to tell which
      * receiver the position came through). Not set by default.
      */
     public static final ConfigSuffix PROTOCOL_SOURCE = new ConfigSuffix(
             ".source", String.class);
 
     /**
-     * Redis URL for the Inosat commands, e.g. redis://:password@host:6379 (special characters in the password
+     * Redis URL for the Tasoni commands, e.g. redis://:password@host:6379 (special characters in the password
      * percent encoded). Commands are written to the "commands" hash by the web app. Commands are off when not set.
      */
-    public static final ConfigKey INOSAT_REDIS = new ConfigKey(
-            "inosat.redis", String.class);
+    public static final ConfigKey TASONI_REDIS = new ConfigKey(
+            "tasoni.redis", String.class);
 
     /**
-     * SMS gateway URL for the Inosat configuration SMS, with its token, e.g. https://host/gateway/?token=...; the
+     * SMS gateway URL for the Tasoni configuration SMS, with its token, e.g. https://host/gateway/?token=...; the
      * msisdn and message parameters are added. Without it no SMS is sent after a configuration read.
      */
-    public static final ConfigKey INOSAT_CONFIG_SMS_URL = new ConfigKey(
-            "inosatconfig.smsUrl", String.class);
+    public static final ConfigKey TASONI_CONFIG_SMS_URL = new ConfigKey(
+            "tasoniconfig.smsUrl", String.class);
 
     /**
-     * Public name (or IPv4 address) of this server. It is resolved each time and the IPv4 address is sent to Inosat
-     * units in the configuration SMS: after a configuration read (inosatconfig) the unit is sent to the inosattm
-     * port to be configured, and a unit without a saved configuration (inosattm) is sent to the inosatconfig port to
+     * Public name (or IPv4 address) of this server. It is resolved each time and the IPv4 address is sent to Tasoni
+     * units in the configuration SMS: after a configuration read (tasoniconfig) the unit is sent to the tasonitm
+     * port to be configured, and a unit without a saved configuration (tasonitm) is sent to the tasoniconfig port to
      * have it read.
      */
-    public static final ConfigKey INOSAT_CONFIG_SERVER_ADDRESS = new ConfigKey(
-            "inosatconfig.serverAddress", String.class);
+    public static final ConfigKey TASONI_CONFIG_SERVER_ADDRESS = new ConfigKey(
+            "tasoniconfig.serverAddress", String.class);
 
     /**
-     * Enable the tachograph downloads of the Inosat units. Only in one server: each one creates and launches the
+     * Enable the tachograph downloads of the Tasoni units. Only in one server: each one creates and launches the
      * pending downloads.
      */
-    public static final ConfigKey INOSAT_TACHO_ENABLED = new ConfigKey(
-            "inosattacho.enabled", Boolean.class);
+    public static final ConfigKey TASONI_TACHO_ENABLED = new ConfigKey(
+            "tasonitacho.enabled", Boolean.class);
 
     /**
      * Address of the card reader server used by the tachograph downloads. Without it the tacho part is off.
      */
-    public static final ConfigKey INOSAT_TACHO_CLIENT_URL = new ConfigKey(
-            "inosattacho.clientUrl", String.class);
+    public static final ConfigKey TASONI_TACHO_CLIENT_URL = new ConfigKey(
+            "tasonitacho.clientUrl", String.class);
 
     /**
      * S3 bucket of the downloaded tachograph files. Without it the tacho part is off.
      */
-    public static final ConfigKey INOSAT_TACHO_BUCKET = new ConfigKey(
-            "inosattacho.bucket", String.class);
+    public static final ConfigKey TASONI_TACHO_BUCKET = new ConfigKey(
+            "tasonitacho.bucket", String.class);
 
     /**
      * Server wide connection timeout value in seconds. See protocol timeout for more information.
