@@ -360,6 +360,9 @@ public class ReportCalculator {
         ArrayList<Position> positions = new ArrayList<>(positionCollection);
         if (!positions.isEmpty()) {
             filterPositions(positions);
+        }
+        // the gt06 filter can remove every position
+        if (!positions.isEmpty()) {
             boolean trips = reportClass.equals(TripReport.class);
             MotionDetector motionDetector = new MotionDetector(tripsConfig);
             DeviceState deviceState = new DeviceState();

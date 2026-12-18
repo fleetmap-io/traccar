@@ -13,10 +13,12 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
  * The expected files were made by the server code before it moved into this module, from the same synthetic
@@ -108,6 +110,21 @@ public class ReportCalculatorTest {
     @Test
     public void position() throws Exception {
         assertEquals(resource("expected/position.json"), mapper.writeValueAsString(positions.get(40)));
+    }
+
+    /** Invalid, ignition off and received more than an hour late: the gt06 filter removes it. */
+    @Test
+    public void gt06WithEveryPositionFiltered() {
+        Position p = new Position();
+        p.setDeviceId(1);
+        p.setProtocol("gt06");
+        p.setValid(false);
+        p.set(Position.KEY_IGNITION, false);
+        p.setFixTime(Date.from(Instant.parse("2026-12-01T08:00:00Z")));
+        p.setServerTime(Date.from(Instant.parse("2026-12-01T09:30:00Z")));
+        List<Position> list = Collections.singletonList(p);
+        assertTrue(calculator.detectTripsAndStops(list, TRIPS_CONFIG, false, TripReport.class).isEmpty());
+        assertTrue(calculator.detectTripsAndStops(list, TRIPS_CONFIG, false, StopReport.class).isEmpty());
     }
 
 }
