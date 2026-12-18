@@ -16,7 +16,6 @@
 package org.traccar.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import org.traccar.Context;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CellTower {
@@ -34,16 +33,6 @@ public class CellTower {
         CellTower cellTower = CellTower.from(mcc, mnc, lac, cid);
         cellTower.setSignalStrength(rssi);
         return cellTower;
-    }
-
-    public static CellTower fromLacCid(int lac, long cid) {
-        return from(
-                Context.getConfig().getInteger("geolocation.mcc"),
-                Context.getConfig().getInteger("geolocation.mnc"), lac, cid);
-    }
-
-    public static CellTower fromCidLac(long cid, int lac) {
-        return fromLacCid(lac, cid);
     }
 
     private String radioType;

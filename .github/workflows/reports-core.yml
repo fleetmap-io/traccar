@@ -1,0 +1,28 @@
+name: reports-core
+
+# Publishes reports-core as io.fleetmap:traccar-reports to GitHub Packages. A published version cannot be
+# replaced, so this fails until the version in reports-core/build.gradle is bumped.
+on:
+  push:
+    branches: [hetzner]
+    paths:
+      - "reports-core/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '11'
+          distribution: 'corretto'
+      - name: Test, checkstyle and publish
+        run: ./gradlew :reports-core:build :reports-core:publish --no-daemon
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

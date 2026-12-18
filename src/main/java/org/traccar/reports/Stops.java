@@ -28,9 +28,6 @@ import java.util.Date;
 
 import org.apache.poi.ss.util.WorkbookUtil;
 import org.traccar.Context;
-import org.traccar.Main;
-import org.traccar.database.DeviceManager;
-import org.traccar.database.IdentityManager;
 import org.traccar.model.Device;
 import org.traccar.model.Group;
 import org.traccar.model.Position;
@@ -47,12 +44,8 @@ public final class Stops {
         boolean ignoreOdometer = Context.getDeviceManager()
                 .lookupAttributeBoolean(deviceId, "report.ignoreOdometer", false, false, true);
 
-        IdentityManager identityManager = Main.getInjector().getInstance(IdentityManager.class);
-        DeviceManager deviceManager = Main.getInjector().getInstance(DeviceManager.class);
-
         return ReportUtils.detectTripsAndStops(
-                identityManager, deviceManager, positionCollection,
-                Context.getTripsConfig(), ignoreOdometer, StopReport.class);
+                positionCollection, Context.getTripsConfig(), ignoreOdometer, StopReport.class);
     }
 
     public static Collection<StopReport> getObjects(
