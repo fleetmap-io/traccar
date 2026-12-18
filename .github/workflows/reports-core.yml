@@ -1,8 +1,14 @@
 name: reports-core
 
-# Publishes reports-core as io.fleetmap:traccar-reports to GitHub Packages. A published version cannot be
-# replaced, so this fails until the version in reports-core/build.gradle is bumped.
+# Tests reports-core on pull requests and publishes it as io.fleetmap:traccar-reports to GitHub Packages after
+# the merge. A published version cannot be replaced, so a pull request that changes the module must bump the
+# version in reports-core/build.gradle.
 on:
+  pull_request:
+    paths:
+      - "reports-core/**"
+      - "gradle/checkstyle.xml"
+      - ".github/workflows/reports-core.yml"
   push:
     branches: [hetzner]
     paths:
@@ -11,18 +17,54 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  publish:
+  check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '11'
+          distribution: 'corretto'
+      - name: Tests and checkstyle
+        run: ./gradlew :reports-core:build --no-daemon
+      - name: Version bumped
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git cat-file -e "$BASE:reports-core/build.gradle" 2>/dev/null; then
+            echo "reports-core is new in this pull request"
+            exit 0
+          fi
+          if git diff --quiet "$BASE" HEAD -- reports-core/src; then
+            echo "reports-core/src unchanged"
+            exit 0
+          fi
+          old=$(git show "$BASE:reports-core/build.gradle" | grep '^version = ')
+          new=$(grep '^version = ' reports-core/build.gradle)
+          if [ "$old" = "$new" ]; then
+            echo "::error file=reports-core/build.gradle::reports-core changed: bump the version ($new)"
+            exit 1
+          fi
+          echo "$old -> $new"
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           java-version: '11'
           distribution: 'corretto'
-      - name: Test, checkstyle and publish
+      - name: Tests, checkstyle and publish
         run: ./gradlew :reports-core:build :reports-core:publish --no-daemon
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
