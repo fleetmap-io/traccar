@@ -149,6 +149,9 @@ public class GlobalstarProtocolDecoder extends BaseHttpProtocolDecoder {
             int type;
             if (atlas) {
                 type = BitUtil.to(flags, 1);
+                if (type != 0) {
+                    continue;
+                }
                 position.setValid(true);
                 position.set(Position.PREFIX_IN + 1, !BitUtil.check(flags, 1));
                 position.set(Position.PREFIX_IN + 2, !BitUtil.check(flags, 2));

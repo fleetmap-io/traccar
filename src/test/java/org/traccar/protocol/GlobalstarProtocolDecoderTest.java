@@ -28,6 +28,28 @@ public class GlobalstarProtocolDecoderTest extends ProtocolTest {
                 "</stuMessage>\n",
                 "</stuMessages>")));
 
+        verifyNull(decoder, request(HttpMethod.POST, "/", buffer(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                "<stuMessages xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"http://cody.glpconnect.com/XSD/StuMessage_Rev1_0_1.xsd\" timeStamp=\"18/12/2026 11:22:15 GMT\" messageID=\"d2d6b068be6e1006823f95c4cd9d010f\">\n",
+                "<stuMessage>\n",
+                "<esn>0-4381232</esn>\n",
+                "<unixTime>1797592932</unixTime>\n",
+                "<gps>N</gps>\n",
+                "<payload length=\"9\" source=\"pc\" encoding=\"hex\">0x630113000001082200</payload>\n",
+                "</stuMessage>\n",
+                "</stuMessages>")));
+
+        verifyPositions(decoder, request(HttpMethod.POST, "/", buffer(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                "<stuMessages xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"http://cody.glpconnect.com/XSD/StuMessage_Rev1_0_1.xsd\" timeStamp=\"18/12/2026 14:58:06 GMT\" messageID=\"d2d6b068be6e1006823f95c4cd9d010e\">\n",
+                "<stuMessage>\n",
+                "<esn>0-4381232</esn>\n",
+                "<unixTime>1797605901</unixTime>\n",
+                "<gps>N</gps>\n",
+                "<payload length=\"9\" source=\"pc\" encoding=\"hex\">0x6CFD7771DD4E4F0164</payload>\n",
+                "</stuMessage>\n",
+                "</stuMessages>")));
+
         decoder.setModelOverride(null);
 
         verifyPositions(decoder, request(HttpMethod.POST, "/", buffer(
