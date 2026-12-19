@@ -1,0 +1,54 @@
+// Trips, stops and summary calculations and the models they use, shared by the server and the reports lambda.
+// Published to GitHub Packages by .github/workflows/reports-core.yml: bump the version on every change.
+plugins {
+    id "java-library"
+    id "checkstyle"
+    id "maven-publish"
+}
+
+group = "io.fleetmap"
+version = "1.0.0"
+archivesBaseName = "traccar-reports"
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+    withSourcesJar()
+}
+compileJava.options.encoding = "UTF-8"
+compileTestJava.options.encoding = "UTF-8"
+
+checkstyle {
+    toolVersion = "8.26"
+    configFile = rootProject.file("gradle/checkstyle.xml")
+    checkstyleTest.enabled = false
+}
+
+dependencies {
+    api "com.fasterxml.jackson.core:jackson-annotations:$rootProject.jacksonVersion"
+    testImplementation "junit:junit:4.13"
+    testImplementation "com.fasterxml.jackson.core:jackson-databind:$rootProject.jacksonVersion"
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            artifactId = "traccar-reports"
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            name = "GitHubPackages"
+            url = "https://maven.pkg.github.com/fleetmap-io/traccar"
+            credentials {
+                username = System.getenv("GITHUB_ACTOR")
+                password = System.getenv("GITHUB_TOKEN")
+            }
+        }
+    }
+}

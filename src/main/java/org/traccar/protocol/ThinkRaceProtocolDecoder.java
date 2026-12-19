@@ -23,7 +23,7 @@ import org.traccar.DeviceSession;
 import org.traccar.NetworkMessage;
 import org.traccar.Protocol;
 import org.traccar.helper.BitUtil;
-import org.traccar.model.CellTower;
+import org.traccar.helper.CellTowerUtil;
 import org.traccar.model.Network;
 import org.traccar.model.Position;
 
@@ -104,7 +104,7 @@ public class ThinkRaceProtocolDecoder extends BaseProtocolDecoder {
             position.setCourse(buf.readUnsignedByte());
 
             position.setNetwork(new Network(
-                    CellTower.fromLacCid(buf.readUnsignedShort(), buf.readUnsignedShort())));
+                    CellTowerUtil.fromLacCid(buf.readUnsignedShort(), buf.readUnsignedShort())));
 
             return position;
 
