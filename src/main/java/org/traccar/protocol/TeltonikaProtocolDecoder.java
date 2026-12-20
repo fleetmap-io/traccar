@@ -243,6 +243,13 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                 || position.getLong(Position.KEY_ODOMETER) != position.getLong("io16");
     }
 
+    // device/group attribute odometerSource=can: odometer only ever comes from a valid IO87, never from IO16;
+    // records without a valid IO87 carry no odometer, so copyAttributes keeps the last CAN value
+    private static boolean isCanOdometerSource(long deviceId) {
+        return Context.getIdentityManager() != null && "can".equalsIgnoreCase(
+                Context.getIdentityManager().lookupAttributeString(deviceId, "odometerSource", null, false, false));
+    }
+
     // when IO87 is invalid on a CAN vehicle, drop the IO16 fallback so copyAttributes carries the last CAN odometer;
     // devices without CAN (IO87 always invalid) keep IO16
     private Boolean dropInvalidCanOdometer(Position position, Boolean canOdometer) {
@@ -279,7 +286,9 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                 break;
             case 16:
                 value = readValue(buf, length, false);
-                position.set(Position.KEY_ODOMETER, value);
+                if (!isCanOdometerSource(position.getDeviceId())) {
+                    position.set(Position.KEY_ODOMETER, value);
+                }
                 position.set("io16", value);
                 break;
             case 87:
