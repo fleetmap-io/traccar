@@ -39,6 +39,8 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
 
@@ -250,6 +252,24 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                 Context.getIdentityManager().lookupAttributeString(deviceId, "odometerSource", null, false, false));
     }
 
+    // devices seen sending a valid IO87 while moving; from then on they behave as odometerSource=can.
+    // Kept in memory only (lost on restart), shared by all connections.
+    private static final Set<Long> CAN_ODOMETER_DEVICES = ConcurrentHashMap.newKeySet();
+
+    // moving check avoids flagging on the wake-up value some devices send while parked (e.g. 1,676,185,200)
+    private static final double CAN_ODOMETER_MIN_SPEED = UnitsConverter.knotsFromKph(10);
+
+    static void clearCanOdometerDevices() {
+        CAN_ODOMETER_DEVICES.clear();
+    }
+
+    private static void detectCanOdometer(Position position) {
+        if (position.getSpeed() >= CAN_ODOMETER_MIN_SPEED && position.getAttributes().containsKey("io16")
+                && hasCanOdometer(position)) {
+            CAN_ODOMETER_DEVICES.add(position.getDeviceId());
+        }
+    }
+
     // when IO87 is invalid on a CAN vehicle, drop the IO16 fallback so copyAttributes carries the last CAN odometer;
     // devices without CAN (IO87 always invalid) keep IO16
     private Boolean dropInvalidCanOdometer(Position position, Boolean canOdometer) {
@@ -286,7 +306,8 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                 break;
             case 16:
                 value = readValue(buf, length, false);
-                if (!isCanOdometerSource(position.getDeviceId())) {
+                if (!CAN_ODOMETER_DEVICES.contains(position.getDeviceId())
+                        && !isCanOdometerSource(position.getDeviceId())) {
                     position.set(Position.KEY_ODOMETER, value);
                 }
                 position.set("io16", value);
@@ -807,6 +828,7 @@ public class TeltonikaProtocolDecoder extends BaseProtocolDecoder {
                 decodeSerial(channel, remoteAddress, position, buf);
             } else {
                 decodeLocation(position, buf, codec);
+                detectCanOdometer(position);
                 canOdometer = dropInvalidCanOdometer(position, canOdometer);
             }
 

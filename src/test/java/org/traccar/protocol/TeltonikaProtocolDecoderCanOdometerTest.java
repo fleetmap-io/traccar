@@ -99,6 +99,9 @@ public class TeltonikaProtocolDecoderCanOdometerTest extends ProtocolTest {
     // same record with a valid IO87 = 0x087AB7D4 (142,260,180 m)
     private static final String VALID_CAN = SENTINEL.replace("005763ffff9c", "0057087ab7d4");
 
+    // VALID_CAN at 50 km/h (speed 0x0032)
+    private static final String MOVING_CAN = VALID_CAN.replace("003200000a0000", "003200000a0032");
+
     private static Position last(long odometer, long io16) {
         Position position = new Position();
         position.set(Position.KEY_ODOMETER, odometer);
@@ -122,6 +125,7 @@ public class TeltonikaProtocolDecoderCanOdometerTest extends ProtocolTest {
     @After
     public void tearDown() {
         Context.init(new TestIdentityManager(), Context.getMediaManager());
+        TeltonikaProtocolDecoder.clearCanOdometerDevices();
     }
 
     @Test
@@ -156,6 +160,25 @@ public class TeltonikaProtocolDecoderCanOdometerTest extends ProtocolTest {
         assertEquals(0x087AB7D4L, decode(null, "can", VALID_CAN).getLong(Position.KEY_ODOMETER));
         // without the flag a valid IO87 still wins over IO16
         assertEquals(0x087AB7D4L, decode(null, null, VALID_CAN).getLong(Position.KEY_ODOMETER));
+    }
+
+    @Test
+    public void testValidIo87WhileMovingFlagsDevice() throws Exception {
+        // a valid IO87 while moving: from then on IO16 never becomes the odometer, even with no CAN last position
+        assertEquals(0x087AB7D4L, decode(null, null, MOVING_CAN).getLong(Position.KEY_ODOMETER));
+        Position position = decode(last(0x00FAC335L, 0x00FAC335L), null, SENTINEL);
+        assertFalse(position.getAttributes().containsKey(Position.KEY_ODOMETER));
+        assertEquals(0x00FAC335L, position.getLong("io16"));
+        assertFalse(decode(null, null, SENTINEL).getAttributes().containsKey(Position.KEY_ODOMETER));
+        // valid IO87 still used
+        assertEquals(0x087AB7D4L, decode(null, null, VALID_CAN).getLong(Position.KEY_ODOMETER));
+    }
+
+    @Test
+    public void testValidIo87WhileParkedDoesNotFlagDevice() throws Exception {
+        // parked (e.g. wake-up value): not flagged, IO16 fallback still applies for a device last on IO16
+        assertEquals(0x087AB7D4L, decode(null, null, VALID_CAN).getLong(Position.KEY_ODOMETER));
+        assertEquals(0x00FAC335L, decode(last(0x00FAC335L, 0x00FAC335L), null, SENTINEL).getLong(Position.KEY_ODOMETER));
     }
 
 }
