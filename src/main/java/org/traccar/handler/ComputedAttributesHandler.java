@@ -58,6 +58,9 @@ public class ComputedAttributesHandler extends BaseDataHandler {
     /** Per device and attribute: when its error was last logged and how many were skipped since. */
     private final Map<String, long[]> errorLog = new ConcurrentHashMap<>();
 
+    /** Per device and attribute ("deviceId:attributeId"): the attribute has computed a value at least once. */
+    private final Set<String> computedOnce = ConcurrentHashMap.newKeySet();
+
     public ComputedAttributesHandler(
             Config config, IdentityManager identityManager, AttributesManager attributesManager) {
         this.identityManager = identityManager;
@@ -121,7 +124,11 @@ public class ComputedAttributesHandler extends BaseDataHandler {
             if (attribute.getAttribute() != null) {
                 try {
                     Object result = computeAttribute(attribute, position);
-                    if (result != null) {
+                    String computedKey = position.getDeviceId() + ":" + attribute.getId();
+                    if (result == null) {
+                        keepLastComputedValue(attribute, position, computedKey);
+                    } else {
+                        computedOnce.add(computedKey);
                         switch (attribute.getType()) {
                             case "number":
                                 Number numberValue = (Number) result;
@@ -142,6 +149,33 @@ public class ComputedAttributesHandler extends BaseDataHandler {
                     logError(position.getDeviceId(), attribute, error);
                 }
             }
+        }
+    }
+
+    /**
+     * A number attribute that overrides a key the decoder also sets (e.g. fuelUsed = io107 * 0.1 on Teltonika, where
+     * the decoder sets fuelUsed from IO83) returns null when the packet lacks its input. The decoder's value then
+     * stayed, so the key switched to another counter for those positions and back (ticket #434: +808 L, -808 L).
+     * For keys in processing.copyAttributes, once the attribute has computed a value on this device, the last
+     * position's value is kept instead, as if the decoder had not sent the key. Before the first value since
+     * startup, or without a last position, the decoder's value stays as before.
+     */
+    private void keepLastComputedValue(Attribute attribute, Position position, String computedKey) {
+        String key = attribute.getAttribute();
+        if (identityManager == null || !"number".equals(attribute.getType())
+                || !position.getAttributes().containsKey(key) || !computedOnce.contains(computedKey)) {
+            return;
+        }
+        String copyAttributes = identityManager.lookupAttributeString(
+                position.getDeviceId(), "processing.copyAttributes", "", false, true);
+        if (!Arrays.asList(copyAttributes.split("[ ,]")).contains(key)) {
+            return;
+        }
+        Position last = identityManager.getLastPosition(position.getDeviceId());
+        if (last != null && last.getAttributes().containsKey(key)
+                && (position.getFixTime() == null || last.getFixTime() == null
+                || !position.getFixTime().before(last.getFixTime()))) {
+            position.getAttributes().put(key, last.getAttributes().get(key));
         }
     }
 
