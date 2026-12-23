@@ -15,6 +15,7 @@
  */
 package org.traccar.geocoder;
 
+import org.glassfish.jersey.client.ClientProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.traccar.Context;
@@ -149,6 +150,8 @@ public abstract class JsonGeocoder implements Geocoder {
         StatisticsManager statistics = statisticsManager.get();
 
         if (callback != null) {
+            request.property(ClientProperties.CONNECT_TIMEOUT, 1000);
+            request.property(ClientProperties.READ_TIMEOUT, 3000);
             AtomicBoolean callbackStarted = new AtomicBoolean();
             try {
                 request.async().get(new InvocationCallback<JsonObject>() {

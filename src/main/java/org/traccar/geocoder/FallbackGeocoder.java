@@ -35,10 +35,19 @@ public class FallbackGeocoder implements Geocoder {
             double latitude, double longitude, ReverseGeocoderCallback callback, boolean primaryRequest) {
         if (callback != null) {
             primary.getAddress(latitude, longitude, new ReverseGeocoderCallback() {
+                private void requestFallback() {
+                    // The primary can complete after the caller's submission try/catch has returned.
+                    try {
+                        fallback.getAddress(latitude, longitude, callback, false);
+                    } catch (RuntimeException error) {
+                        callback.onFailure(error);
+                    }
+                }
+
                 @Override
                 public void onSuccess(String address) {
                     if (!Geocoder.hasAddress(address)) {
-                        fallback.getAddress(latitude, longitude, callback, false);
+                        requestFallback();
                     } else {
                         callback.onSuccess(address);
                     }
@@ -46,7 +55,7 @@ public class FallbackGeocoder implements Geocoder {
 
                 @Override
                 public void onFailure(Throwable e) {
-                    fallback.getAddress(latitude, longitude, callback, false);
+                    requestFallback();
                 }
             }, primaryRequest);
             return null;

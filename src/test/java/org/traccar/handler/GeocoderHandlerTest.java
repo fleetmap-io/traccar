@@ -7,6 +7,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.traccar.BaseTest;
 import org.traccar.config.Config;
+import org.traccar.config.Keys;
 import org.traccar.database.IdentityManager;
 import org.traccar.database.StatisticsManager;
 import org.traccar.geocoder.Geocoder;
@@ -45,6 +46,54 @@ public class GeocoderHandlerTest extends BaseTest {
         position = new Position("test");
         position.setValid(true);
         channel.writeInbound(position);
+    }
+
+    @Test
+    public void testCapacityAcrossChannelsAndLateCallback() {
+        Config config = new Config();
+        config.setString(Keys.GEOCODER_MAX_CONCURRENT, "1");
+        List<Geocoder.ReverseGeocoderCallback> pending = new ArrayList<>();
+        GeocoderHandler handler = new GeocoderHandler(config, (lat, lon, cb) -> {
+            pending.add(cb);
+            return null;
+        }, null, null, detached::add);
+        EmbeddedChannel first = new EmbeddedChannel(handler);
+        EmbeddedChannel second = new EmbeddedChannel(handler);
+        Position other = new Position("test");
+        other.setValid(true);
+        first.writeInbound(position);
+        second.writeInbound(other);
+        assertSame(other, second.readInbound());
+        assertEquals(1, pending.size());
+        pending.get(0).onFailure(new RuntimeException("timeout"));
+        assertSame(position, first.readInbound());
+        second.writeInbound(other);
+        pending.get(0).onSuccess("late");
+        first.writeInbound(position);
+        assertSame(position, first.readInbound());
+        assertEquals(2, pending.size());
+        pending.get(1).onSuccess("ok");
+        assertSame(other, second.readInbound());
+        assertEquals("ok", other.getAddress());
+        assertTrue(first.inboundMessages().isEmpty());
+        first.finishAndReleaseAll();
+        second.finishAndReleaseAll();
+    }
+
+    @Test
+    public void testSubmissionFailureReleasesCapacity() {
+        Config config = new Config();
+        config.setString(Keys.GEOCODER_MAX_CONCURRENT, "1");
+        List<Double> attempts = new ArrayList<>();
+        EmbeddedChannel testChannel = new EmbeddedChannel(new GeocoderHandler(config, (lat, lon, cb) -> {
+            attempts.add(lat);
+            throw new IllegalStateException("submission failed");
+        }, null, null, detached::add));
+        testChannel.writeInbound(position, position);
+        assertEquals(2, attempts.size());
+        assertSame(position, testChannel.readInbound());
+        assertSame(position, testChannel.readInbound());
+        testChannel.finishAndReleaseAll();
     }
 
     @Test

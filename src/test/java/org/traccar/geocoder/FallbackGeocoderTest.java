@@ -83,6 +83,32 @@ public class FallbackGeocoderTest {
     }
 
     @Test
+    public void testAsyncFallbackSubmissionFailure() {
+        AtomicReference<Geocoder.ReverseGeocoderCallback> pending = new AtomicReference<>();
+        AtomicReference<Throwable> result = new AtomicReference<>();
+        RuntimeException failure = new ProcessingException("rejected");
+        Geocoder geocoder = new FallbackGeocoder((lat, lon, cb) -> {
+            pending.set(cb);
+            return null;
+        }, (lat, lon, cb) -> {
+            throw failure;
+        });
+        geocoder.getAddress(1, 2, new Geocoder.ReverseGeocoderCallback() {
+            @Override
+            public void onSuccess(String address) {
+                org.junit.Assert.fail();
+            }
+
+            @Override
+            public void onFailure(Throwable error) {
+                result.set(error);
+            }
+        });
+        pending.get().onSuccess(null);
+        org.junit.Assert.assertSame(failure, result.get());
+    }
+
+    @Test
     public void testFallbackFailureIsPropagated() {
         RuntimeException failure = new ProcessingException("Fallback failed");
         Geocoder fallback = (latitude, longitude, callback) -> {

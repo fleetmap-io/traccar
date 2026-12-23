@@ -466,6 +466,9 @@ public final class Keys {
     public static final ConfigKey GEOCODER_PROCESS_INVALID_POSITIONS = new ConfigKey(
             "geocoder.processInvalidPositions", Boolean.class);
 
+    public static final ConfigKey GEOCODER_MAX_CONCURRENT = new ConfigKey(
+            "geocoder.maxConcurrent", Integer.class);
+
     /**
      * Optional parameter to specify minimum distance for new reverse geocoding request. If distance is less than
      * specified value (in meters), then Traccar will reuse last known address.

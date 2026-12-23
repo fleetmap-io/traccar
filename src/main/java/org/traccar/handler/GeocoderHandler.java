@@ -29,6 +29,9 @@ import org.traccar.database.StatisticsManager;
 import org.traccar.geocoder.Geocoder;
 import org.traccar.model.Position;
 
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 @ChannelHandler.Sharable
@@ -36,6 +39,8 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GeocoderHandler.class);
 
+    private final Semaphore permits;
+    private final AtomicLong skipped = new AtomicLong();
     private final Geocoder geocoder;
     private final IdentityManager identityManager;
     private final StatisticsManager statisticsManager;
@@ -52,6 +57,7 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
     GeocoderHandler(
             Config config, Geocoder geocoder, IdentityManager identityManager, StatisticsManager statisticsManager,
             Consumer<Position> detached) {
+        permits = new Semaphore(Math.max(1, config.getInteger(Keys.GEOCODER_MAX_CONCURRENT, 128)));
         this.detached = detached;
         this.geocoder = geocoder;
         this.identityManager = identityManager;
@@ -85,15 +91,24 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                     }
                 }
 
-                if (statisticsManager != null) {
-                    statisticsManager.registerGeocoderRequest();
+                // Never block a Netty event loop or accumulate a queue of pending positions.
+                if (!permits.tryAcquire()) {
+                    long count = skipped.incrementAndGet();
+                    if (count == 1 || count % 10000 == 0) {
+                        LOGGER.error("Geocoder capacity reached, positions forwarded without lookup: {}", count);
+                    }
+                    ctx.fireChannelRead(position);
+                    return;
                 }
-
                 final long geocodingStart = System.nanoTime();
-                geocoder.getAddress(position.getLatitude(), position.getLongitude(),
-                        new Geocoder.ReverseGeocoderCallback() {
+                AtomicBoolean finished = new AtomicBoolean();
+                Geocoder.ReverseGeocoderCallback callback = new Geocoder.ReverseGeocoderCallback() {
                     @Override
                     public void onSuccess(String address) {
+                        if (!finished.compareAndSet(false, true)) {
+                            return;
+                        }
+                        permits.release();
                         long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
                         position.setAddress(address);
                         forward(ctx, position, geocodingTime);
@@ -101,6 +116,10 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
 
                     @Override
                     public void onFailure(Throwable e) {
+                        if (!finished.compareAndSet(false, true)) {
+                            return;
+                        }
+                        permits.release();
                         long geocodingTime = (System.nanoTime() - geocodingStart) / 1_000_000;
                         LOGGER.warn("Geocoding failed after {} ms: {}", geocodingTime, e.toString());
                         forward(ctx, position, geocodingTime);
@@ -110,7 +129,18 @@ public class GeocoderHandler extends ChannelInboundHandlerAdapter {
                                     this.getClass(), position.getDeviceId(), position.getFixTime());
                         }
                     }
-                });
+                };
+                try {
+                    if (statisticsManager != null) {
+                        statisticsManager.registerGeocoderRequest();
+                    }
+                    geocoder.getAddress(position.getLatitude(), position.getLongitude(), callback);
+                } catch (RuntimeException error) {
+                    if (finished.get()) {
+                        throw error;
+                    }
+                    callback.onFailure(error);
+                }
             } else {
                 ctx.fireChannelRead(position);
             }
