@@ -36,6 +36,7 @@ import org.traccar.model.User;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -465,6 +466,14 @@ public class PermissionsManager {
         Context.getAttributesManager().refreshExtendedPermissions();
         Context.getCommandsManager().refreshExtendedPermissions();
         Context.getMaintenancesManager().refreshExtendedPermissions();
+    }
+
+    public void addPermissions(List<Permission> permissions) {
+        if (permissions.get(0).getPropertyClass().equals(Geofence.class) && Context.getGeofenceManager() != null) {
+            Context.getGeofenceManager().addPermissions(permissions);
+        } else {
+            refreshPermissions(permissions.get(0));
+        }
     }
 
     public void refreshPermissions(Permission permission) {

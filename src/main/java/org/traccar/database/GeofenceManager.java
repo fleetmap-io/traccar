@@ -16,6 +16,7 @@
 package org.traccar.database;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -23,7 +24,9 @@ import org.slf4j.LoggerFactory;
 import org.traccar.Context;
 import org.traccar.model.Device;
 import org.traccar.model.Geofence;
+import org.traccar.model.Permission;
 import org.traccar.model.Position;
+import org.traccar.model.User;
 
 public class GeofenceManager extends ExtendedObjectManager<Geofence> {
 
@@ -34,7 +37,17 @@ public class GeofenceManager extends ExtendedObjectManager<Geofence> {
     @Override
     public final void refreshExtendedPermissions() {
         super.refreshExtendedPermissions();
-        recalculateDevicesGeofences();
+        recalculateDevicesGeofences(Context.getDeviceManager().getAllDevices());
+    }
+
+    public void addPermissions(List<Permission> permissions) {
+        if (permissions.get(0).getOwnerClass().equals(User.class)) {
+            for (Permission permission : permissions) {
+                addUserItem(permission.getOwnerId(), permission.getPropertyId());
+            }
+        } else {
+            recalculateDevicesGeofences(Context.getDeviceManager().getItems(addExtendedPermissions(permissions)));
+        }
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GeofenceManager.class);
@@ -56,8 +69,8 @@ public class GeofenceManager extends ExtendedObjectManager<Geofence> {
         return result;
     }
 
-    public void recalculateDevicesGeofences() {
-        for (Device device : Context.getDeviceManager().getAllDevices()) {
+    private void recalculateDevicesGeofences(Collection<Device> devices) {
+        for (Device device : devices) {
             List<Long> deviceGeofenceIds = device.getGeofenceIds();
             if (deviceGeofenceIds == null) {
                 deviceGeofenceIds = new ArrayList<>();

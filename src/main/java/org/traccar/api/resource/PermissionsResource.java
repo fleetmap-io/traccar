@@ -125,7 +125,11 @@ public class PermissionsResource  extends BaseResource {
         }
         if (!entities.isEmpty()) {
             logPermissionChange("link", entities);
-            Context.getPermissionsManager().refreshPermissions(new Permission(entities.get(0)));
+            List<Permission> permissions = new ArrayList<>();
+            for (LinkedHashMap<String, Long> entity : entities) {
+                permissions.add(new Permission(entity));
+            }
+            Context.getPermissionsManager().addPermissions(permissions);
         }
         return Response.noContent().build();
     }

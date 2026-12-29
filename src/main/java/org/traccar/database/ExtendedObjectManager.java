@@ -18,7 +18,10 @@ package org.traccar.database;
 
 import java.sql.SQLException;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,6 +41,9 @@ public abstract class ExtendedObjectManager<T extends BaseModel> extends SimpleO
     private final Map<Long, Set<Long>> deviceItems = new ConcurrentHashMap<>();
     private final Map<Long, Set<Long>> deviceItemsWithGroups = new ConcurrentHashMap<>();
     private final Map<Long, Set<Long>> groupItems = new ConcurrentHashMap<>();
+
+    // a full refresh reads the database before taking the write lock, links added meanwhile must wait for it
+    private final Object refreshMonitor = new Object();
 
     protected ExtendedObjectManager(DataManager dataManager, Class<T> baseClass) {
         super(dataManager, baseClass);
@@ -107,7 +113,62 @@ public abstract class ExtendedObjectManager<T extends BaseModel> extends SimpleO
         refreshExtendedPermissions();
     }
 
+    /**
+     * Adds new device or group links to the cache without reading all the links from the database again.
+     * Returns the devices that got new items.
+     */
+    protected final Set<Long> addExtendedPermissions(List<Permission> permissions) {
+        synchronized (refreshMonitor) {
+            Map<Long, Set<Long>> groupDevices = new HashMap<>();
+            for (Permission permission : permissions) {
+                if (permission.getOwnerClass().equals(Group.class)) {
+                    groupDevices.put(permission.getOwnerId(), new HashSet<>());
+                }
+            }
+            if (!groupDevices.isEmpty()) {
+                for (Device device : Context.getDeviceManager().getAllDevices()) {
+                    long groupId = device.getGroupId();
+                    while (groupId > 0) {
+                        if (groupDevices.containsKey(groupId)) {
+                            groupDevices.get(groupId).add(device.getId());
+                        }
+                        Group group = Context.getGroupsManager().getById(groupId);
+                        groupId = group != null ? group.getGroupId() : 0;
+                    }
+                }
+            }
+
+            Set<Long> changedDevices = new HashSet<>();
+            try {
+                writeLock();
+                for (Permission permission : permissions) {
+                    long ownerId = permission.getOwnerId();
+                    boolean group = permission.getOwnerClass().equals(Group.class);
+                    (group ? groupItems : deviceItems)
+                            .computeIfAbsent(ownerId, key -> new HashSet<>())
+                            .add(permission.getPropertyId());
+                    Set<Long> devices = group ? groupDevices.get(ownerId) : Collections.singleton(ownerId);
+                    for (long deviceId : devices) {
+                        deviceItemsWithGroups
+                                .computeIfAbsent(deviceId, key -> new HashSet<>())
+                                .add(permission.getPropertyId());
+                    }
+                    changedDevices.addAll(devices);
+                }
+            } finally {
+                writeUnlock();
+            }
+            return changedDevices;
+        }
+    }
+
     public void refreshExtendedPermissions() {
+        synchronized (refreshMonitor) {
+            reloadExtendedPermissions();
+        }
+    }
+
+    private void reloadExtendedPermissions() {
         if (getDataManager() != null) {
             try {
                 Collection<Permission> databaseGroupPermissions =
