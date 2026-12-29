@@ -117,7 +117,7 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
         LogAction.link(getUserId(), User.class, getUserId(), baseClass, entity.getId());
 
         if (manager instanceof SimpleObjectManager) {
-            ((SimpleObjectManager<T>) manager).refreshUserItems();
+            ((SimpleObjectManager<T>) manager).addUserItem(getUserId(), entity.getId());
         } else if (baseClass.equals(Group.class) || baseClass.equals(Device.class)) {
             LOGGER.error("Refreshing permissions after {} add id={} user={}",
                     baseClass.getSimpleName(), entity.getId(), getUserId());
@@ -156,7 +156,9 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
 
 
         if (manager instanceof SimpleObjectManager) {
-            ((SimpleObjectManager<T>) manager).refreshUserItems();
+            for (T entity : entities) {
+                ((SimpleObjectManager<T>) manager).addUserItem(getUserId(), entity.getId());
+            }
         } else if (baseClass.equals(Group.class) || baseClass.equals(Device.class)) {
             LOGGER.error("Refreshing permissions after bulk {} add count={} user={}",
                     baseClass.getSimpleName(), entities.size(), getUserId());

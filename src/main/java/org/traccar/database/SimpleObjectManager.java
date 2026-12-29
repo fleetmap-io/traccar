@@ -107,6 +107,15 @@ public abstract class SimpleObjectManager<T extends BaseModel> extends BaseObjec
         }
     }
 
+    public final void addUserItem(long userId, long itemId) {
+        try {
+            writeLock();
+            userItems.computeIfAbsent(userId, key -> new HashSet<>()).add(itemId);
+        } finally {
+            writeUnlock();
+        }
+    }
+
     @Override
     public void removeItem(long itemId) throws SQLException {
         super.removeItem(itemId);
